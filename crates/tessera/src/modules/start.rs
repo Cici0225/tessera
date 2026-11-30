@@ -28,7 +28,7 @@ use crate::platform::{PowerAction, PowerChoices, Shortcut};
 use crate::popup::Popups;
 use crate::shell::Shell;
 use crate::theme::Theme;
-use crate::ui::{icon, state_layer};
+use crate::ui::{icon, state_layer, state_layer_of};
 
 pub use menu::{AppMenu, ItemKind, MenuSlot, Remover};
 
@@ -533,7 +533,7 @@ impl Power {
             .items_center()
             .justify_center()
             .rounded(theme.shape.full)
-            .bg(state_layer(&theme, base, state))
+            .bg(state_layer_of(base, color, state))
             .text_color(color)
             .child(
                 div()

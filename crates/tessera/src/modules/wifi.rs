@@ -22,7 +22,7 @@ use crate::module::{Module, WidgetRegistry};
 use crate::motion::{Interaction, Spring, staggered};
 use crate::platform::{Launch, Wifi, WifiNetwork, WifiReach, WifiSecurity, password_fits};
 use crate::theme::Theme;
-use crate::ui::{LIST_MIN_HEIGHT, choice_button, icon, list_row, state_layer};
+use crate::ui::{LIST_MIN_HEIGHT, choice_button, icon, list_row, state_layer, state_layer_of};
 
 /// How often the list is read while it is shown.
 const READ_INTERVAL: Duration = Duration::from_secs(3);
@@ -649,9 +649,9 @@ impl WifiList {
             .flex()
             .items_center()
             .rounded(theme.shape.full)
-            .bg(state_layer(
-                theme,
+            .bg(state_layer_of(
                 theme.colors.primary,
+                theme.colors.on_primary,
                 self.go.state(window),
             ))
             .text_color(theme.colors.on_primary)

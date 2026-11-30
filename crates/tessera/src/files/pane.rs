@@ -50,7 +50,7 @@ use crate::platform::{
 use crate::platform::{FileProperty, Overlays, PropertyValue, RecycleBin};
 use crate::popup::PopupAnchor;
 use crate::theme::Theme;
-use crate::ui::{icon, one_line};
+use crate::ui::{InstantStates, icon, one_line};
 
 use super::sidebar::ICON_HOME;
 
@@ -2133,7 +2133,7 @@ impl FolderPane {
             .h(px(28.))
             .rounded(theme.shape.small)
             .cursor_pointer()
-            .hover(|style| style.bg(theme.colors.surface_container_highest))
+            .instant_states(gpui::transparent_black(), theme.colors.on_surface)
             .child(icon(theme, ICON_COMPUTER))
             .child(language.say("This PC"))
             .on_click(cx.listener(|this, _, window, cx| {
@@ -2170,7 +2170,7 @@ impl FolderPane {
                         .items_center()
                         .rounded(theme.shape.small)
                         .cursor_pointer()
-                        .hover(|style| style.bg(theme.colors.surface_container_highest))
+                        .instant_states(gpui::transparent_black(), theme.colors.on_surface)
                         .child(name)
                         .on_click(cx.listener(move |this, _, window, cx| {
                             cx.stop_propagation();
@@ -2388,7 +2388,10 @@ impl FolderPane {
                 .rounded(theme.shape.large)
                 .bg(theme.colors.surface_container_highest.opacity(0.7))
                 .cursor_pointer()
-                .hover(|style| style.bg(theme.colors.secondary_container))
+                .instant_states(
+                    theme.colors.surface_container_highest.opacity(0.7),
+                    theme.colors.on_surface,
+                )
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, _, window, cx| this.take_focus(window, cx)),
@@ -2499,7 +2502,7 @@ impl FolderPane {
             .when(entry.hidden, |item| item.opacity(0.6))
             .when(chosen, |item| item.bg(theme.colors.secondary_container))
             .when(!chosen, |item| {
-                item.hover(|style| style.bg(theme.colors.surface_container_highest))
+                item.instant_states(gpui::transparent_black(), theme.colors.on_surface)
             })
             .when(entry.folder, |item| {
                 item.relative()

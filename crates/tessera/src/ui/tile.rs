@@ -10,7 +10,7 @@ use gpui::{
     Styled, div, px,
 };
 
-use super::{icon, one_line, state_layer};
+use super::{icon, one_line, state_layer, state_layer_of};
 use crate::motion::{InteractionState, mix};
 use crate::theme::Theme;
 
@@ -56,7 +56,7 @@ pub fn tile(
     let ground = mix(colors.surface_container_highest, colors.primary, lit);
     let ink = mix(colors.on_surface, colors.on_primary, lit);
     let ground = match face.usable {
-        true => state_layer(theme, ground, state),
+        true => state_layer_of(ground, ink, state),
         false => ground,
     };
     let note_ink = mix(colors.on_surface_variant, ink, lit);

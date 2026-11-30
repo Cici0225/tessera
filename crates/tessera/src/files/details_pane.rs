@@ -25,7 +25,7 @@ use crate::i18n::Language;
 use crate::icons::AppIcons;
 use crate::platform::{FileProperty, Properties, PropertyEdit, PropertyValue};
 use crate::theme::Theme;
-use crate::ui::{icon, one_line};
+use crate::ui::{InstantStates, icon, one_line};
 
 /// How wide the pane is, in logical pixels.
 pub const DETAILS_WIDTH: f32 = 300.;
@@ -449,7 +449,7 @@ impl Render for DetailsPane {
                 .rounded(theme.shape.medium)
                 .cursor_pointer()
                 .bg(theme.colors.secondary_container)
-                .hover(|style| style.bg(theme.colors.surface_container_highest))
+                .instant_states(theme.colors.secondary_container, theme.colors.on_surface)
                 .when(self.saving, |button| button.opacity(0.6))
                 .child(language.say("Save"))
                 .on_click(cx.listener(|this, _, _, cx| this.save(cx)))

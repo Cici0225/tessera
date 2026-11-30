@@ -17,7 +17,8 @@ use std::panic::Location;
 use gpui::{
     App, AvailableSpace, Bounds, Canvas, Div, Element, ElementId, GlobalElementId, Hsla,
     InspectorElementId, IntoElement, LayoutId, ParentElement, PathBuilder, Pixels, ShapedLine,
-    SharedString, Size, Style, Styled, TextRun, Window, canvas, div, font, point, px,
+    SharedString, Size, StatefulInteractiveElement, Style, Styled, TextRun, Window, canvas, div,
+    font, point, px,
 };
 
 use crate::motion::{InteractionState, mix};
@@ -174,16 +175,51 @@ fn paint_wave(bounds: Bounds<Pixels>, level: f32, theme: &Theme, window: &mut Wi
 }
 
 /// How much of the content color covers a hovered control.
-pub const HOVER_LAYER: f32 = 0.08;
+const HOVER_LAYER: f32 = 0.08;
 
-/// How much more of it covers a pressed one.
-pub const PRESS_LAYER: f32 = 0.10;
+/// How much of it covers a pressed one, in place of the hover layer.
+const PRESS_LAYER: f32 = 0.10;
 
-/// `base` as it looks under the pointer: tinted toward the content color.
-pub fn state_layer(theme: &Theme, base: Hsla, state: InteractionState) -> Hsla {
-    let amount = HOVER_LAYER * state.hover + PRESS_LAYER * state.press;
-    mix(base, theme.colors.on_surface, amount)
+/// How much of the content color covers a control in `state`: the hover
+/// layer, or the press layer while that is stronger.
+pub fn layer_share(state: InteractionState) -> f32 {
+    (HOVER_LAYER * state.hover).max(PRESS_LAYER * state.press)
 }
+
+/// `base` as it looks under the pointer, for a control on a surface whose
+/// content is `on_surface`.
+pub fn state_layer(theme: &Theme, base: Hsla, state: InteractionState) -> Hsla {
+    state_layer_of(base, theme.colors.on_surface, state)
+}
+
+/// `base` as it looks under the pointer: tinted toward `content`, the
+/// color of what is drawn on it, such as `on_primary` on a `primary` fill.
+pub fn state_layer_of(base: Hsla, content: Hsla, state: InteractionState) -> Hsla {
+    mix(base, content, layer_share(state))
+}
+
+/// The hover and press layers of a control as styles that change at once,
+/// for controls too many to animate one by one, such as the rows of a
+/// folder.
+pub trait InstantStates: StatefulInteractiveElement {
+    /// The layers of `content` over `base`. A transparent `base`, a
+    /// control without a fill of its own, takes the layer alone over what
+    /// it lies on.
+    fn instant_states(self, base: Hsla, content: Hsla) -> Self {
+        let layer = move |share: f32| {
+            if base.a > 0. {
+                mix(base, content, share)
+            } else {
+                content.opacity(share)
+            }
+        };
+        let (hovered, pressed) = (layer(HOVER_LAYER), layer(PRESS_LAYER));
+        self.hover(move |style| style.bg(hovered))
+            .active(move |style| style.bg(pressed))
+    }
+}
+
+impl<E: StatefulInteractiveElement> InstantStates for E {}
 
 /// A row that keeps `center` in the middle regardless of the side widths.
 /// Where the sides have no room for that, `lead` is the width `start` is

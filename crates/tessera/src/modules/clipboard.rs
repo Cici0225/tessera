@@ -28,7 +28,7 @@ use crate::platform::AppWindowId;
 use crate::popup::Popups;
 use crate::shell::Shell;
 use crate::theme::Theme;
-use crate::ui::{icon, one_line, pill};
+use crate::ui::{InstantStates, icon, one_line, pill};
 
 /// The popup the action and the button open.
 const POPUP: &str = "clipboard";
@@ -289,7 +289,7 @@ impl ClipList {
             .justify_center()
             .rounded(theme.shape.full)
             .text_color(color)
-            .hover(|style| style.bg(theme.colors.surface_container))
+            .instant_states(gpui::transparent_black(), theme.colors.on_surface)
             .child(icon(theme, glyph))
             .on_click(cx.listener(move |this, _, _, cx| {
                 // The row under the button would paste the item.
@@ -532,7 +532,7 @@ impl Render for ClipList {
             .py(theme.spacing.tiny)
             .rounded(theme.shape.full)
             .text_color(theme.colors.primary)
-            .hover(|style| style.bg(theme.colors.surface_container_highest))
+            .instant_states(gpui::transparent_black(), theme.colors.primary)
             .child(language.say("Clear all"))
             .on_click(cx.listener(|this, _, _, cx| {
                 if let Some(history) = &this.history {

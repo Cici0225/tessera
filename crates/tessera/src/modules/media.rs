@@ -32,7 +32,7 @@ use crate::module::{Module, WidgetRegistry};
 use crate::motion::{Interaction, Spring, mix};
 use crate::platform::{Media, MediaCommand, NowPlaying, Position, Repeat, SessionInfo, SessionKey};
 use crate::theme::Theme;
-use crate::ui::{icon, one_line, pill, state_layer, wave_bar};
+use crate::ui::{icon, one_line, pill, state_layer, state_layer_of, wave_bar};
 
 use super::sound::{VolumeChange, WHEEL_STEP, Wheel, wheel_step};
 
@@ -827,7 +827,7 @@ impl Controls {
             .justify_center()
             .rounded(radius.max(px(0.)))
             .text_color(color)
-            .bg(state_layer(&theme, base, state))
+            .bg(state_layer_of(base, color, state))
             .opacity(if enabled { 1. } else { DISABLED_OPACITY })
             .child(icon(&theme, glyph));
         let button = if enabled {

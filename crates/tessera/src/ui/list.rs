@@ -9,7 +9,7 @@ use gpui::{
     Styled, div, px,
 };
 
-use super::{icon, one_line, state_layer};
+use super::{icon, one_line, state_layer_of};
 use crate::motion::{InteractionState, mix};
 use crate::theme::Theme;
 
@@ -109,7 +109,7 @@ pub fn switch(
         .w(px(SWITCH_WIDTH))
         .h(px(SWITCH_HEIGHT))
         .rounded(theme.shape.full)
-        .bg(state_layer(theme, track, state))
+        .bg(state_layer_of(track, dot, state))
         .child(
             div()
                 .absolute()

@@ -11,7 +11,7 @@ use gpui::{
     Stateful, Styled, Window, div, px,
 };
 
-use super::{icon, one_line, state_layer};
+use super::{icon, one_line, state_layer, state_layer_of};
 use crate::motion::{Interaction, InteractionState};
 use crate::theme::Theme;
 
@@ -243,7 +243,7 @@ pub fn choice_button(
         .items_center()
         .justify_center()
         .rounded(theme.shape.full)
-        .bg(state_layer(theme, ground, state))
+        .bg(state_layer_of(ground, text, state))
         .text_color(text)
         .font_weight(FontWeight::MEDIUM)
         .child(one_line(label))

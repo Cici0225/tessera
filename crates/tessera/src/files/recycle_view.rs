@@ -25,7 +25,7 @@ use super::model::{Entry, SortKey, SortKeys};
 use crate::i18n::Language;
 use crate::platform::{FileOperation, Outcome, RecycleBin, RecycledItem};
 use crate::theme::Theme;
-use crate::ui::icon;
+use crate::ui::{InstantStates, icon};
 
 /// Characters of the icon font.
 const ICON_RESTORE: &str = "\u{e7a7}";
@@ -202,7 +202,7 @@ pub fn render_bar(
             .when(enabled, |button| {
                 button
                     .cursor_pointer()
-                    .hover(|style| style.bg(theme.colors.surface_container_highest))
+                    .instant_states(gpui::transparent_black(), color)
                     .on_click(move |_, window, cx| pressed(deed, window, cx))
             })
             .child(icon(theme, deed.glyph()))

@@ -32,7 +32,7 @@ use crate::popup::{PopupAnchor, Popups};
 use crate::shell::Shell;
 use crate::surface::bar_theme;
 use crate::theme::{Ground, Theme};
-use crate::ui::{HOVER_LAYER, PRESS_LAYER, centered_row, icon};
+use crate::ui::{centered_row, icon, layer_share};
 
 /// How much the width of a slot changes before the row is laid out anew.
 const FIT_SLACK: Pixels = px(0.5);
@@ -543,7 +543,7 @@ impl Panel {
                 .into_any_element();
         };
         let state = placed.interaction.state(window);
-        let layer = HOVER_LAYER * state.hover + PRESS_LAYER * state.press.clamp(0., 1.);
+        let layer = layer_share(state);
         let button = div()
             .id(("panel-widget", slot * 1000 + index))
             .relative()

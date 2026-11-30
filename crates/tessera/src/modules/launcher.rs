@@ -53,7 +53,7 @@ use crate::runners::{
     Answer, AnswerAction, History, Query, RunnerOptions, Runners, STRONG, app_key,
 };
 use crate::theme::Theme;
-use crate::ui::{icon, one_line};
+use crate::ui::{InstantStates, icon, one_line};
 
 use views::{Groups, View};
 
@@ -1361,7 +1361,7 @@ fn round_button(
         .justify_center()
         .rounded(theme.shape.full)
         .text_color(color)
-        .hover(|style| style.bg(theme.colors.surface_container_highest))
+        .instant_states(gpui::transparent_black(), theme.colors.on_surface)
         .child(icon(theme, glyph))
 }
 

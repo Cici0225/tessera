@@ -37,7 +37,7 @@ use crate::shell::Shell;
 use crate::theme::{
     ACCENT_THEME, BUILTIN_THEME, Theme, WALLPAPER_THEME, affected_groups, declared_settings,
 };
-use crate::ui::{Slider, icon, switch};
+use crate::ui::{InstantStates, Slider, icon, switch};
 
 /// How long typing has to pause before what was typed is written.
 const TYPING_PAUSE: Duration = Duration::from_millis(300);
@@ -1803,11 +1803,6 @@ fn list_button(
     id: (&'static str, usize),
     glyph: &'static str,
 ) -> gpui::Stateful<gpui::Div> {
-    let hover = mix(
-        theme.colors.surface_container_highest,
-        theme.colors.on_surface,
-        crate::ui::HOVER_LAYER,
-    );
     div()
         .id(id)
         .flex_none()
@@ -1817,7 +1812,7 @@ fn list_button(
         .justify_center()
         .rounded(theme.shape.full)
         .text_color(theme.colors.on_surface_variant)
-        .hover(move |style| style.bg(hover))
+        .instant_states(gpui::transparent_black(), theme.colors.on_surface)
         .child(icon(theme, glyph).text_size(theme.typography.label_size))
 }
 
@@ -1969,11 +1964,6 @@ impl FontPicker {
                 continue;
             };
             let chosen = self.current.as_deref() == Some(family.as_str());
-            let hover = mix(
-                theme.colors.surface_container,
-                theme.colors.on_surface,
-                crate::ui::HOVER_LAYER,
-            );
             let ground = if chosen {
                 theme.colors.secondary_container
             } else {
@@ -1989,7 +1979,7 @@ impl FontPicker {
                     .items_center()
                     .rounded(theme.shape.small)
                     .bg(ground)
-                    .hover(move |style| style.bg(hover))
+                    .instant_states(ground, theme.colors.on_surface)
                     .text_color(if chosen {
                         theme.colors.primary
                     } else {

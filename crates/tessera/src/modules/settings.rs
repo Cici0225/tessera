@@ -2554,7 +2554,7 @@ impl Settings {
         } else {
             theme.colors.on_surface_variant
         };
-        let layer = crate::ui::HOVER_LAYER * state.hover + crate::ui::PRESS_LAYER * state.press;
+        let layer = crate::ui::layer_share(state);
         let action = control.clone();
         let item = div()
             .id(SharedString::from(format!("{control:?}")))

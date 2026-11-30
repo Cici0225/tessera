@@ -23,7 +23,7 @@ use crate::field::TextField;
 use crate::i18n::Language;
 use crate::platform::rename_new;
 use crate::theme::Theme;
-use crate::ui::one_line;
+use crate::ui::{InstantStates, one_line};
 
 /// How many new names the dialog shows; the rest are renamed alike.
 const PREVIEW_ROWS: usize = 200;
@@ -335,7 +335,7 @@ impl BatchRename {
             .text_size(theme.typography.label_size)
             .when(!enabled, |button| button.opacity(0.5))
             .when(enabled, |button| {
-                button.cursor_pointer().hover(|style| style.opacity(0.9))
+                button.cursor_pointer().instant_states(back, fore)
             })
             .child(language.say(label))
     }

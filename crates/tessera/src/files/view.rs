@@ -37,7 +37,7 @@ use crate::platform::QuickAccess;
 use crate::platform::{DropEvent, DropTarget, DropZone, DropZones};
 use crate::popup::PopupAnchor;
 use crate::theme::Theme;
-use crate::ui::{icon, logo, one_line};
+use crate::ui::{InstantStates, icon, logo, one_line};
 
 /// Measures of the window, in logical pixels.
 const TITLE_HEIGHT: f32 = 40.;
@@ -866,7 +866,7 @@ pub fn tool_button(
         .when(enabled, |button| {
             button
                 .cursor_pointer()
-                .hover(|style| style.bg(theme.colors.surface_container_highest))
+                .instant_states(gpui::transparent_black(), color)
         })
         .child(icon(theme, glyph))
 }
@@ -898,7 +898,7 @@ impl FilesView {
             .font_family(theme.typography.icon_family)
             .text_size(px(9.))
             .text_color(theme.colors.on_surface_variant)
-            .hover(|style| style.bg(theme.colors.surface_container_highest))
+            .instant_states(gpui::transparent_black(), theme.colors.on_surface)
             .child(ICON_CLOSE)
             .on_click(cx.listener(move |this, _, window, cx| {
                 cx.stop_propagation();
@@ -923,7 +923,7 @@ impl FilesView {
                 tab.bg(theme.colors.surface_container_highest.opacity(0.8))
             })
             .when(!front, |tab| {
-                tab.hover(|style| style.bg(theme.colors.surface_container_highest.opacity(0.4)))
+                tab.instant_states(gpui::transparent_black(), theme.colors.on_surface)
             })
             .when(tab.is_split(), |tab| {
                 tab.child(
