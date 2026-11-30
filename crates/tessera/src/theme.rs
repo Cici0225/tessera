@@ -199,7 +199,11 @@ pub struct Typography {
     pub icon_size: Pixels,
 }
 
-/// The Material 3 type roles below Label Large, which `label_size` is, in
+/// The least size of the smaller type roles, which a theme with small
+/// labels would otherwise take below what can be read.
+const LEAST_TEXT: Pixels = px(10.);
+
+/// The Material 3 type roles beside Label Large, which `label_size` is, in
 /// proportion to it, so that a theme that sets it scales them all.
 impl Typography {
     /// Title Medium: the name of what a pane or dialog shows.
@@ -209,12 +213,12 @@ impl Typography {
 
     /// Label Medium: captions, notes and other secondary text.
     pub fn label_medium(&self) -> Pixels {
-        self.label_size * (12. / 14.)
+        (self.label_size * (12. / 14.)).max(LEAST_TEXT)
     }
 
     /// Label Small: the least text, such as times and counts.
     pub fn label_small(&self) -> Pixels {
-        self.label_size * (11. / 14.)
+        (self.label_size * (11. / 14.)).max(LEAST_TEXT)
     }
 }
 
