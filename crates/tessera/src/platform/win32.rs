@@ -27,6 +27,7 @@ mod display_mode;
 mod display_names;
 mod drag;
 mod drop_target;
+mod ease;
 mod execute;
 mod explorer_view;
 mod file_op;
@@ -148,6 +149,7 @@ pub use display_mode::DisplayMode;
 pub use display_names::{DisplayName, display_device, display_names};
 pub use drag::DragOut;
 pub use drop_target::{DropEvent, DropTarget, DropZone, DropZones};
+pub use ease::animations_enabled;
 pub use execute::Process;
 pub use execute::{Launch, Show};
 pub use explorer_view::{

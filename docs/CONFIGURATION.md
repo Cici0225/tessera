@@ -918,7 +918,7 @@ press = "win+shift+c"
 action = "inhibit"         # "on", "off", or none to switch
 ```
 
-`[performance]` chooses how much the shell spends on looks: `off` (everything moves as the theme says), `minimal` (what slides arrives at once and fades take half the time) or `extreme` (nothing moves). `default` is the mode on mains power, `on_battery` on battery and `on_energy_saver` while energy saver, or battery saver on an older Windows, is on, whatever the source; a line left out falls back to the one before. The tile `performance` and the action `performance` put another mode in force by hand until the power source or a saver changes; `performance auto` gives the choice back to these lines.
+`[performance]` chooses how much the shell spends on looks: `off` (everything moves as the theme says), `minimal` (what slides arrives at once and fades take half the time) or `extreme` (nothing moves). `default` is the mode on mains power, `on_battery` on battery and `on_energy_saver` while energy saver, or battery saver on an older Windows, is on, whatever the source; a line left out falls back to the one before. The tile `performance` and the action `performance` put another mode in force by hand until the power source or a saver changes; `performance auto` gives the choice back to these lines. While "Animation effects" is off in the Windows settings, nothing moves more than `minimal` has it, whatever the mode.
 
 ```toml
 [performance]

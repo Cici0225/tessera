@@ -4,7 +4,9 @@
 //! Performance mode: how much the shell spends on looks. Off moves
 //! everything as the theme says; Minimal has what slides arrive at once
 //! and fades take half the time; Extreme moves nothing and asks what
-//! plays by itself (live previews, video wallpapers) to pause.
+//! plays by itself (live previews, video wallpapers) to pause. While
+//! "Animation effects" is off in the Windows settings, nothing moves more
+//! than Minimal has it, whatever the mode.
 //!
 //! `[performance]` chooses the mode by the power source and energy saver:
 //! `default`, `on_battery` and `on_energy_saver` (battery saver on older
@@ -19,7 +21,7 @@ use gpui::{App, AppContext, AsyncApp, Context, Entity, Global};
 use serde::Deserialize;
 
 use crate::motion::Calm;
-use crate::platform::{PowerChange, PowerState};
+use crate::platform::{PowerChange, PowerState, animations_enabled};
 
 /// How much the shell spends on looks.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
@@ -146,6 +148,17 @@ pub struct Performance {
     power: Power,
     /// The mode chosen by hand, until the power changes.
     chosen: Option<PerformanceMode>,
+    /// The most the springs may move as Windows says, whatever the mode.
+    windows_calm: Calm,
+}
+
+/// The most the springs may move as "Animation effects" in the Windows
+/// settings says: no more than [`Calm::Reduced`] while they are off.
+fn windows_calm() -> Calm {
+    match animations_enabled() {
+        Some(false) => Calm::Reduced,
+        _ => Calm::Full,
+    }
 }
 
 /// The one [`Performance`] of the shell.
@@ -161,6 +174,7 @@ impl Performance {
             config: config.clone(),
             power: Power::of(PowerState::read()),
             chosen: None,
+            windows_calm: windows_calm(),
         });
         cx.set_global(Shared(performance.clone()));
         Self::apply(cx);
@@ -208,6 +222,7 @@ impl Performance {
             config: PerformanceConfig::default(),
             power: Power::default(),
             chosen: None,
+            windows_calm: Calm::Full,
         });
         cx.set_global(Shared(performance.clone()));
         performance
@@ -267,10 +282,27 @@ impl Performance {
         cx.notify();
     }
 
-    /// Has the springs follow the mode in force.
+    /// Has the springs follow the mode in force, and move no more than
+    /// Windows says.
     fn apply(cx: &mut App) {
-        Calm::set(Self::mode(cx).calm());
+        let windows = Self::entity(cx).map_or(Calm::Full, |this| this.read(cx).windows_calm);
+        Calm::set(Self::mode(cx).calm().max(windows));
         cx.refresh_windows();
+    }
+
+    /// Takes in "Animation effects" of the Windows settings again, where
+    /// it changed. Asked now and then, as Windows tells no change of it.
+    pub fn follow_windows(cx: &mut App) {
+        let Some(performance) = Self::entity(cx) else {
+            return;
+        };
+        let calm = windows_calm();
+        let changed = performance.update(cx, |this, _| {
+            std::mem::replace(&mut this.windows_calm, calm) != calm
+        });
+        if changed {
+            Self::apply(cx);
+        }
     }
 
     /// Does what the action `performance` does with `arg`: no `arg` puts

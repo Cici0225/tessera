@@ -49,9 +49,9 @@ pub use win32::{
     Position, PowerAction, PowerPlan, ProcessorLoad, RecycleBin, ScreenBrightness, ScreenEdge,
     ScreenRect, SearchIndex, Shortcut, SmallBirth, TakenKeys, Taskbar, Thumbnail, Tray, TrayButton,
     TrayIcon, Typing, Veil, VideoState, VirtualDesktops, Vpn, VpnState, Wifi, WifiNetwork,
-    WifiReach, WifiSecurity, WindowEvents, WindowsKey, Wireless, accent_color, app_id_in,
-    app_id_of_program, app_path, desktop_look, desktop_pixels, disk_space, display_frames,
-    is_hidden, light_mode, memory_held, password_fits, pointer_at, pointer_held,
+    WifiReach, WifiSecurity, WindowEvents, WindowsKey, Wireless, accent_color, animations_enabled,
+    app_id_in, app_id_of_program, app_path, desktop_look, desktop_pixels, disk_space,
+    display_frames, is_hidden, light_mode, memory_held, password_fits, pointer_at, pointer_held,
     pointer_on_own_window, read_desktop_if_requested, reveal_in_explorer, set_light_mode,
     show_properties,
 };
