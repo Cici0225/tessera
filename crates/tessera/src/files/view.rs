@@ -37,7 +37,7 @@ use crate::platform::QuickAccess;
 use crate::platform::{DropEvent, DropTarget, DropZone, DropZones};
 use crate::popup::PopupAnchor;
 use crate::theme::Theme;
-use crate::ui::{InstantStates, icon, logo, one_line};
+use crate::ui::{DISABLED_OPACITY, InstantStates, icon, logo, one_line};
 
 /// Measures of the window, in logical pixels.
 const TITLE_HEIGHT: f32 = 40.;
@@ -852,7 +852,7 @@ pub fn tool_button(
 ) -> gpui::Stateful<gpui::Div> {
     let color = match enabled {
         true => theme.colors.on_surface,
-        false => theme.colors.on_surface_variant.opacity(0.45),
+        false => theme.colors.on_surface.opacity(DISABLED_OPACITY),
     };
     div()
         .id(id)

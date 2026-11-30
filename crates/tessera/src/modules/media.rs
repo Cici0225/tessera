@@ -32,7 +32,7 @@ use crate::module::{Module, WidgetRegistry};
 use crate::motion::{Interaction, Spring, mix};
 use crate::platform::{Media, MediaCommand, NowPlaying, Position, Repeat, SessionInfo, SessionKey};
 use crate::theme::Theme;
-use crate::ui::{icon, one_line, pill, state_layer, state_layer_of, wave_bar};
+use crate::ui::{DISABLED_OPACITY, icon, one_line, pill, state_layer, state_layer_of, wave_bar};
 
 use super::sound::{VolumeChange, WHEEL_STEP, Wheel, wheel_step};
 
@@ -54,9 +54,6 @@ const READOUT_WIDTH: f32 = 260.;
 /// The size of a button, and how much wider the middle one is.
 const BUTTON_SIZE: Pixels = px(40.);
 const TOGGLE_WIDTH: Pixels = px(64.);
-
-/// How much of its color a button keeps when its command is not accepted.
-const DISABLED_OPACITY: f32 = 0.38;
 
 const ICON_NOTE: &str = "\u{ec4f}";
 const ICON_PREVIOUS: &str = "\u{e892}";

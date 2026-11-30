@@ -10,7 +10,7 @@ use gpui::{
     Styled, div, px,
 };
 
-use super::{icon, one_line, state_layer, state_layer_of};
+use super::{DISABLED_OPACITY, icon, one_line, state_layer, state_layer_of};
 use crate::motion::{InteractionState, mix};
 use crate::theme::Theme;
 
@@ -19,9 +19,6 @@ pub const TILE_HEIGHT: Pixels = px(56.);
 
 /// How wide the button beside a tile is that unfolds its details.
 pub const TILE_MORE_WIDTH: Pixels = px(28.);
-
-/// How much of a tile shows while it cannot be used.
-const UNUSABLE_OPACITY: f32 = 0.45;
 
 /// A chevron pointing down, and one pointing up.
 const ICON_UNFOLD: &str = "\u{e70d}";
@@ -72,7 +69,7 @@ pub fn tile(
         .rounded(theme.shape.medium)
         .bg(ground)
         .text_color(ink)
-        .opacity(if face.usable { 1. } else { UNUSABLE_OPACITY })
+        .opacity(if face.usable { 1. } else { DISABLED_OPACITY })
         .child(icon(theme, face.glyph).flex_none())
         .child(
             div()

@@ -174,6 +174,9 @@ fn paint_wave(bounds: Bounds<Pixels>, level: f32, theme: &Theme, window: &mut Wi
     }
 }
 
+/// How much of itself a control shows while it cannot be used.
+pub const DISABLED_OPACITY: f32 = 0.38;
+
 /// How much of the content color covers a hovered control.
 const HOVER_LAYER: f32 = 0.08;
 
