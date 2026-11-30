@@ -51,9 +51,6 @@ const DOT: f32 = 4.;
 /// How wide the number of the week is.
 const WEEK_WIDTH: f32 = 24.;
 
-/// The size of the numbers of the weeks and the times of events.
-const SMALL_TEXT: f32 = 11.;
-
 pub struct CalendarModule;
 
 impl Module for CalendarModule {
@@ -405,7 +402,7 @@ impl Calendar {
                 .flex()
                 .items_center()
                 .justify_center()
-                .text_size(px(SMALL_TEXT))
+                .text_size(theme.typography.label_small())
                 .text_color(theme.colors.on_surface_variant)
                 .children(first.map(|first| week_number(first).to_string()))
                 .into_any_element()
@@ -434,7 +431,7 @@ impl Calendar {
                         div()
                             .flex_none()
                             .w(px(56.))
-                            .text_size(px(SMALL_TEXT))
+                            .text_size(theme.typography.label_small())
                             .text_color(theme.colors.on_surface_variant)
                             .child(when),
                     )

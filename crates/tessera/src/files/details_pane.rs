@@ -392,7 +392,7 @@ impl Render for DetailsPane {
                 .into_any_element();
         };
         let dim = theme.colors.on_surface_variant;
-        let small = theme.typography.label_size * 0.85;
+        let small = theme.typography.label_medium();
         let row = |label: &'static str, value: AnyElement| {
             div()
                 .flex()
@@ -464,7 +464,7 @@ impl Render for DetailsPane {
             .child(self.render_picture(&entry, window, cx))
             .child(
                 div()
-                    .text_size(theme.typography.label_size * 1.1)
+                    .text_size(theme.typography.title_medium())
                     .child(one_line(entry.display.clone())),
             )
             .child(

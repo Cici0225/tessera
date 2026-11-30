@@ -48,9 +48,6 @@ const COVER_READS: u8 = 4;
 const COVER_SIZE: Pixels = px(44.);
 const COVER_SOURCE: u32 = 96;
 
-/// The size of the times beside the line that shows the position.
-const TIME_SIZE: Pixels = px(11.);
-
 /// How wide the readout gets unless the layout says otherwise.
 const READOUT_WIDTH: f32 = 260.;
 
@@ -632,7 +629,7 @@ impl Controls {
         let time = |seconds| {
             div()
                 .flex_none()
-                .text_size(TIME_SIZE)
+                .text_size(theme.typography.label_small())
                 .text_color(theme.colors.on_surface_variant)
                 .child(SharedString::from(clock_time(seconds)))
         };
@@ -753,7 +750,7 @@ impl Controls {
                 .rounded(theme.shape.full)
                 .bg(state_layer(theme, ground, state))
                 .text_color(text)
-                .text_size(TIME_SIZE)
+                .text_size(theme.typography.label_small())
                 .child(icon(theme, glyph).flex_none())
                 .child(div().min_w_0().child(one_line(chip_label(&session))));
             let key = session.key;

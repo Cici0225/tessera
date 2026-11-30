@@ -20,8 +20,8 @@ use gpui::{
 };
 
 use super::{
-    CAPTION_SHARE, CHIP_HEIGHT, CHIP_TINT, Control, Face, ICON_LESS, ICON_MORE, ICON_REMOVE,
-    LIFTED, Lifted, SMALL_BUTTON, Section, Settings, Stack, card, note, wrap,
+    CHIP_HEIGHT, CHIP_TINT, Control, Face, ICON_LESS, ICON_MORE, ICON_REMOVE, LIFTED, Lifted,
+    SMALL_BUTTON, Section, Settings, Stack, card, note, wrap,
 };
 use crate::config::Config;
 use crate::config::edit::ConfigFile;
@@ -950,7 +950,9 @@ impl Settings {
             let left_out = language.say("Some settings are declared wrongly and are left out:");
             body = body.child(note(&theme, left_out));
             for problem in problems {
-                body = body.child(note(&theme, problem.clone()).text_size(small_text(&theme)));
+                body = body.child(
+                    note(&theme, problem.clone()).text_size(theme.typography.label_medium()),
+                );
             }
         }
         let light = match &mut self.declared.lit {
@@ -1009,7 +1011,7 @@ impl Settings {
                     .children(reset)
                     .children(inline),
             );
-        let small = small_text(&theme);
+        let small = theme.typography.label_medium();
         let description = { decl.description.as_ref() }
             .map(|description| note(&theme, description.text(language)).text_size(small));
         let affects = (!affected.is_empty()).then(|| {
@@ -1332,8 +1334,8 @@ impl Settings {
             text: format!("{current}  ").into(),
             selected: open,
         };
-        let mark =
-            icon(&theme, if open { ICON_UP } else { ICON_OPEN }).text_size(small_text(&theme));
+        let mark = icon(&theme, if open { ICON_UP } else { ICON_OPEN })
+            .text_size(theme.typography.label_medium());
         self.button(control, face, window, cx)
             .child(mark)
             .into_any_element()
@@ -1382,14 +1384,9 @@ fn chip(theme: &Theme, text: String, buttons: Vec<AnyElement>) -> AnyElement {
 /// The name of a group of settings.
 fn caption(theme: &Theme, text: impl Into<SharedString>) -> gpui::Div {
     div()
-        .text_size(small_text(theme))
+        .text_size(theme.typography.label_medium())
         .text_color(theme.colors.primary)
         .child(text.into())
-}
-
-/// The size of what is said under a setting.
-fn small_text(theme: &Theme) -> gpui::Pixels {
-    theme.typography.label_size * CAPTION_SHARE
 }
 
 /// A field of a declared text, number, color or path. It shows what the

@@ -33,8 +33,6 @@ const SMALL_PICTURE: Pixels = px(20.);
 const LARGE_PICTURE: Pixels = px(56.);
 /// Side, in pixels, the picture file is scaled down to.
 const PICTURE_PIXELS: u32 = 112;
-const NAME_SIZE: Pixels = px(18.);
-const LOGIN_SIZE: Pixels = px(12.);
 /// How far below its place a row starts, in pixels.
 const ROW_TRAVEL: f32 = 12.;
 
@@ -219,7 +217,7 @@ impl Render for Person {
         let login = (account.login != account.name).then(|| {
             div()
                 .min_w_0()
-                .text_size(LOGIN_SIZE)
+                .text_size(theme.typography.label_medium())
                 .text_color(theme.colors.on_surface_variant)
                 .child(one_line(account.login.clone()))
         });
@@ -244,7 +242,7 @@ impl Render for Person {
                     .child(
                         div()
                             .min_w_0()
-                            .text_size(NAME_SIZE)
+                            .text_size(theme.typography.title_medium())
                             .font_weight(FontWeight::MEDIUM)
                             .child(one_line(account.name)),
                     )

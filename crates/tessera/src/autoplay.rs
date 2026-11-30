@@ -286,7 +286,7 @@ impl Render for AutoPlayList {
             div()
                 .flex_none()
                 .px(theme.spacing.small)
-                .text_size(px(12.))
+                .text_size(theme.typography.label_medium())
                 .text_color(theme.colors.on_surface_variant)
                 .child(language.say(text))
         };

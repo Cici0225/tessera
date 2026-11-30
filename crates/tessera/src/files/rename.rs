@@ -404,7 +404,7 @@ impl Render for BatchRename {
         let count = self.paths.len();
         let label = |text: &'static str| {
             div()
-                .text_size(theme.typography.label_size * 0.85)
+                .text_size(theme.typography.label_medium())
                 .text_color(theme.colors.on_surface_variant)
                 .child(language.say(text))
         };
@@ -423,7 +423,7 @@ impl Render for BatchRename {
             .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(
                 div()
-                    .text_size(theme.typography.label_size * 1.25)
+                    .text_size(theme.typography.title_medium())
                     .child(format!("{} ({count})", language.say("Rename"))),
             )
             .child(label("New name, # for the number"))

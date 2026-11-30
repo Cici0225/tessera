@@ -20,9 +20,6 @@ pub const TILE_HEIGHT: Pixels = px(56.);
 /// How wide the button beside a tile is that unfolds its details.
 pub const TILE_MORE_WIDTH: Pixels = px(28.);
 
-/// The size of the note under the name of a tile.
-const NOTE_SIZE: Pixels = px(11.);
-
 /// How much of a tile shows while it cannot be used.
 const UNUSABLE_OPACITY: f32 = 0.45;
 
@@ -93,7 +90,7 @@ pub fn tile(
                 .child(
                     div()
                         .min_w_0()
-                        .text_size(NOTE_SIZE)
+                        .text_size(theme.typography.label_small())
                         .text_color(note_ink)
                         .child(one_line(face.note.clone())),
                 ),
@@ -125,5 +122,5 @@ pub fn tile_more(
         .rounded(theme.shape.medium)
         .bg(state_layer(theme, ground, state))
         .text_color(colors.on_surface_variant)
-        .child(icon(theme, glyph).text_size(NOTE_SIZE))
+        .child(icon(theme, glyph).text_size(theme.typography.label_small()))
 }

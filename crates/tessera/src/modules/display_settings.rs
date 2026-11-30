@@ -946,7 +946,7 @@ impl DisplaySettings {
                 )
                 .child(
                     div()
-                        .text_size(px(11.))
+                        .text_size(theme.typography.label_small())
                         .child(SharedString::from(format!("{width} × {height}"))),
                 )
                 .on_mouse_down(

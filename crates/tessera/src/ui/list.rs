@@ -20,9 +20,6 @@ pub const ROW_HEIGHT: Pixels = px(56.);
 /// leaves: its title and two rows and a half, which shows there are more.
 pub const LIST_MIN_HEIGHT: Pixels = px(188.);
 
-/// The size of the note under the title of a row.
-const NOTE_SIZE: Pixels = px(11.);
-
 /// A switch, and the dot that crosses it.
 const SWITCH_WIDTH: f32 = 44.;
 const SWITCH_HEIGHT: f32 = 24.;
@@ -71,7 +68,7 @@ pub fn list_row(
                 .child(
                     div()
                         .min_w_0()
-                        .text_size(NOTE_SIZE)
+                        .text_size(theme.typography.label_small())
                         .text_color(theme.colors.on_surface_variant)
                         .child(one_line(note)),
                 ),

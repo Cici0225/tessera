@@ -600,7 +600,7 @@ impl Sidebar {
                                 .items_end()
                                 .pb(theme.spacing.tiny)
                                 .px(theme.spacing.medium)
-                                .text_size(theme.typography.label_size * 0.85)
+                                .text_size(theme.typography.label_medium())
                                 .text_color(theme.colors.on_surface_variant)
                                 .child(language.say(text))
                                 .into_any_element(),

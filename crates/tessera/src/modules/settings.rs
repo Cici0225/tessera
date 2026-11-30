@@ -46,8 +46,6 @@ const THEMES_DIRECTORY: &str = "themes";
 /// The height of a chip and the side of the round buttons in it.
 const CHIP_HEIGHT: Pixels = px(28.);
 const SMALL_BUTTON: Pixels = px(20.);
-/// The size of the name of a group of widgets, as a share of the label size.
-const CAPTION_SHARE: f32 = 0.86;
 
 /// How much of the content color a chip that holds buttons has, to stand
 /// out from its card.
@@ -1718,7 +1716,7 @@ impl Settings {
         let held = wrap(&theme).min_h(CHIP_HEIGHT).children(pills);
         let caption = div()
             .flex()
-            .text_size(theme.typography.label_size * CAPTION_SHARE)
+            .text_size(theme.typography.label_medium())
             .text_color(mix(
                 theme.colors.on_surface_variant,
                 theme.colors.primary,
@@ -1878,7 +1876,7 @@ impl Settings {
                 .flex()
                 .flex_col()
                 .gap(theme.spacing.tiny)
-                .child(note(&theme, title).text_size(theme.typography.label_size * CAPTION_SHARE))
+                .child(note(&theme, title).text_size(theme.typography.label_medium()))
                 .child(wrap(&theme).children(chips))
         });
         // It is as tall as what it holds, so that the wheel turns the page

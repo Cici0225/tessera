@@ -76,9 +76,6 @@ const STAY_RANGE: (u32, u32) = (2, 60);
 const HISTORY: usize = 200;
 const HISTORY_MOST: usize = 1000;
 
-/// The size of captions, as a share of the label size.
-const CAPTION_SHARE: f32 = 0.85;
-
 /// The side of the logo of an application on a banner.
 const LOGO: Pixels = px(16.);
 
@@ -998,7 +995,7 @@ impl BannerView {
         let presence = banner.presence.value(window);
         let item = &banner.item;
         let key = item.key;
-        let caption_size = theme.typography.label_size * CAPTION_SHARE;
+        let caption_size = theme.typography.label_medium();
         let mark = match banner.logo.clone() {
             Some(logo) => img(logo).size(LOGO).flex_none().into_any_element(),
             None => icon(&theme, item.glyph)

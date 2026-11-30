@@ -2414,7 +2414,7 @@ impl FolderPane {
                         .child(fill_bar(theme, share, 6.))
                         .child(
                             div()
-                                .text_size(theme.typography.label_size * 0.85)
+                                .text_size(theme.typography.label_medium())
                                 .text_color(theme.colors.on_surface_variant)
                                 .child(free),
                         ),
@@ -2464,7 +2464,7 @@ impl FolderPane {
             .child(div().text_color(theme.colors.primary).child(label))
             .child(
                 div()
-                    .text_size(theme.typography.label_size * 0.85)
+                    .text_size(theme.typography.label_medium())
                     .text_color(theme.colors.on_surface_variant)
                     .child(format!("({count})")),
             )
@@ -2543,7 +2543,7 @@ impl FolderPane {
         let item = self.item_box(position, &entry, theme, cx);
         let picture = self.entry_icon(&entry, px(shape.icon), priority, theme, cx);
         let dim = theme.colors.on_surface_variant;
-        let small = theme.typography.label_size * 0.85;
+        let small = theme.typography.label_medium();
         let item = match self.look {
             Look::Details => {
                 let columns = self.shown_columns();

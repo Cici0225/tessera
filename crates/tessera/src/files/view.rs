@@ -1251,7 +1251,7 @@ impl FilesView {
             .items_center()
             .gap(theme.spacing.medium)
             .px(theme.spacing.medium)
-            .text_size(theme.typography.label_size * 0.85)
+            .text_size(theme.typography.label_medium())
             .text_color(theme.colors.on_surface_variant)
             .child(div().flex_1().min_w_0().child(one_line(text)))
             .children(space)

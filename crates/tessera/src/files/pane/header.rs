@@ -272,7 +272,7 @@ impl FolderPane {
             .gap(theme.spacing.small)
             .mx(theme.spacing.small)
             .px(theme.spacing.small)
-            .text_size(theme.typography.label_size * 0.85)
+            .text_size(theme.typography.label_medium())
             .text_color(theme.colors.on_surface_variant)
             .border_b_1()
             .border_color(theme.colors.outline_variant)

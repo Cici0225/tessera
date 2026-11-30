@@ -199,6 +199,25 @@ pub struct Typography {
     pub icon_size: Pixels,
 }
 
+/// The Material 3 type roles below Label Large, which `label_size` is, in
+/// proportion to it, so that a theme that sets it scales them all.
+impl Typography {
+    /// Title Medium: the name of what a pane or dialog shows.
+    pub fn title_medium(&self) -> Pixels {
+        self.label_size * (16. / 14.)
+    }
+
+    /// Label Medium: captions, notes and other secondary text.
+    pub fn label_medium(&self) -> Pixels {
+        self.label_size * (12. / 14.)
+    }
+
+    /// Label Small: the least text, such as times and counts.
+    pub fn label_small(&self) -> Pixels {
+        self.label_size * (11. / 14.)
+    }
+}
+
 /// How state changes move. The split into spatial and effects springs, and
 /// the bounce of the spatial ones, follow the Material 3 Expressive motion
 /// scheme; the numbers are Tessera's own.
