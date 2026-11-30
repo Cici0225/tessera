@@ -948,10 +948,12 @@ impl Settings {
         body = body.children(footer);
         if !problems.is_empty() {
             let left_out = language.say("Some settings are declared wrongly and are left out:");
-            body = body.child(note(&theme, left_out));
+            body = body.child(note(&theme, left_out).text_color(theme.colors.error));
             for problem in problems {
                 body = body.child(
-                    note(&theme, problem.clone()).text_size(theme.typography.label_medium()),
+                    note(&theme, problem.clone())
+                        .text_color(theme.colors.error)
+                        .text_size(theme.typography.label_medium()),
                 );
             }
         }

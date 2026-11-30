@@ -944,7 +944,7 @@ impl Render for ShellPanel {
             .children(self.failure.clone().map(|failure| {
                 div()
                     .text_size(theme.typography.label_medium())
-                    .text_color(colors.primary)
+                    .text_color(colors.error)
                     .child(SharedString::from(failure))
             }))
             .child(
