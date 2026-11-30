@@ -190,7 +190,7 @@ impl Ghost {
             .bg(color)
             .font_family(theme.typography.family)
             .text_size(theme.typography.label_size)
-            .text_color(theme.colors.surface_container)
+            .text_color(theme.colors.on_primary)
             .whitespace_nowrap()
             .children(
                 discarding
@@ -770,7 +770,7 @@ impl Panel {
             .cursor_pointer()
             .opacity(chrome.clamp(0., 1.))
             .text_size(theme.typography.label_size)
-            .text_color(theme.colors.surface_container)
+            .text_color(theme.colors.on_primary)
             .whitespace_nowrap()
             .on_click(|_, _, cx| Arranging::set(false, cx))
             .child(icon(theme, ICON_DONE).text_size(theme.typography.label_size))

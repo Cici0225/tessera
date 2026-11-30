@@ -2093,14 +2093,14 @@ pub fn used_share(total: Option<u64>, free: Option<u64>) -> Option<f32> {
 /// A bar of how full a drive is, red when it is nearly full.
 pub fn fill_bar(theme: &Theme, share: Option<f32>, height: f32) -> gpui::Div {
     let color = match share {
-        Some(share) if share > 0.9 => gpui::rgb(0xe5534b).into(),
+        Some(share) if share > 0.9 => theme.colors.error,
         _ => theme.colors.primary,
     };
     div()
         .h(px(height))
         .w_full()
         .rounded(px(height / 2.))
-        .bg(theme.colors.outline.opacity(0.3))
+        .bg(theme.colors.secondary_container)
         .children(share.map(|share| {
             div()
                 .h_full()
@@ -2310,7 +2310,7 @@ impl FolderPane {
                 .size(size)
                 .flex_none()
                 .rounded(theme.shape.small)
-                .bg(theme.colors.outline.opacity(0.3))
+                .bg(theme.colors.surface_container_highest)
                 .into_any_element(),
         };
         let arrow = { cx.try_global::<LinkArrow>() }.and_then(|arrow| arrow.0.clone());
@@ -2459,7 +2459,7 @@ impl FolderPane {
             .gap(theme.spacing.small)
             .pb(px(4.))
             .border_b_1()
-            .border_color(theme.colors.outline.opacity(0.25))
+            .border_color(theme.colors.outline_variant)
             .text_size(theme.typography.label_size)
             .child(div().text_color(theme.colors.primary).child(label))
             .child(
@@ -2753,7 +2753,7 @@ impl FolderPane {
                 .flex_none()
                 .p(theme.spacing.small)
                 .border_b_1()
-                .border_color(theme.colors.outline.opacity(0.25))
+                .border_color(theme.colors.outline_variant)
                 .child(field)
                 .into_any_element(),
         )

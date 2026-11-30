@@ -957,7 +957,7 @@ impl Render for Lifted {
             .bg(theme.colors.primary)
             .font_family(theme.typography.family)
             .text_size(theme.typography.label_size)
-            .text_color(theme.colors.surface_container)
+            .text_color(theme.colors.on_primary)
             .whitespace_nowrap()
             .child(self.title.clone())
     }

@@ -216,7 +216,7 @@ pub fn render_bar(
         .gap(theme.spacing.tiny)
         .p(theme.spacing.small)
         .border_b_1()
-        .border_color(theme.colors.outline.opacity(0.25))
+        .border_color(theme.colors.outline_variant)
         .text_size(theme.typography.label_size)
         .children(buttons)
         .into_any_element()

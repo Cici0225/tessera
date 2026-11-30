@@ -1584,7 +1584,7 @@ impl WindowList {
             .overflow_hidden()
             .rounded(theme.shape.full)
             .bg(theme.colors.primary)
-            .text_color(theme.colors.surface_container)
+            .text_color(theme.colors.on_primary)
             .text_size(size * 0.62 * shown.min(1.))
             .font_weight(gpui::FontWeight::BOLD)
             .opacity(shown.min(1.))

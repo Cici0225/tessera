@@ -102,7 +102,7 @@ pub fn switch(
     // switch lies on.
     let off = theme.colors.surface_container_highest;
     let track = mix(off, theme.colors.primary, shown);
-    let dot = mix(theme.colors.outline, theme.colors.surface_container, shown);
+    let dot = mix(theme.colors.outline, theme.colors.on_primary, shown);
     let inset = (SWITCH_HEIGHT - SWITCH_DOT) / 2.;
     let way = SWITCH_WIDTH - SWITCH_DOT - inset * 2.;
     div()

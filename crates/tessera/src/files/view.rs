@@ -47,6 +47,10 @@ const CAPTION_BUTTON_WIDTH: f32 = 46.;
 const TAB_WIDTH: f32 = 190.;
 const DIVIDER_WIDTH: f32 = 6.;
 
+/// The field of the close button of a window under the pointer, with a
+/// white glyph, as Windows draws it whatever the theme.
+const CLOSE_HOVER: u32 = 0xc42b1c;
+
 /// Characters of the icon font.
 const ICON_BACK: &str = "\u{e72b}";
 const ICON_FORWARD: &str = "\u{e72a}";
@@ -959,9 +963,12 @@ impl FilesView {
     fn render_title(&self, theme: &Theme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let caption =
             |id: &'static str, glyph: &'static str, area: WindowControlArea, close: bool| {
-                let hover: Hsla = match close {
-                    true => gpui::rgb(0xc42b1c).into(),
-                    false => theme.colors.surface_container_highest,
+                let (hover, hover_glyph): (Hsla, Hsla) = match close {
+                    true => (gpui::rgb(CLOSE_HOVER).into(), gpui::white()),
+                    false => (
+                        theme.colors.surface_container_highest,
+                        theme.colors.on_surface,
+                    ),
                 };
                 div()
                     .id(id)
@@ -973,7 +980,7 @@ impl FilesView {
                     .text_size(px(10.))
                     .font_family(theme.typography.icon_family)
                     .text_color(theme.colors.on_surface)
-                    .hover(move |style| style.bg(hover))
+                    .hover(move |style| style.bg(hover).text_color(hover_glyph))
                     .window_control_area(area)
                     .child(glyph)
             };

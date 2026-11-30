@@ -162,8 +162,14 @@ pub struct ColorRoles {
     pub on_surface: Hsla,
     pub on_surface_variant: Hsla,
     pub outline: Hsla,
+    /// Lines that only separate, such as dividers; not for what must be seen.
+    pub outline_variant: Hsla,
     pub primary: Hsla,
+    /// Text and icons on a field of `primary`.
+    pub on_primary: Hsla,
     pub secondary_container: Hsla,
+    /// Text and marks that tell of an error or of something that went wrong.
+    pub error: Hsla,
 }
 
 /// Corner radii.
@@ -299,8 +305,11 @@ impl Default for Theme {
                 on_surface: rgb(0xe2e3d9).into(),
                 on_surface_variant: rgb(0xc4c8ba).into(),
                 outline: rgb(0x8e9286).into(),
+                outline_variant: rgb(0x44483d).into(),
                 primary: rgb(0xadd28e).into(),
+                on_primary: rgb(0x1f3701).into(),
                 secondary_container: rgb(0x404a36).into(),
+                error: rgb(0xffb4ab).into(),
             },
             shape: Shape {
                 small: px(8.),
@@ -1114,8 +1123,11 @@ struct ColorOverrides {
     on_surface: Option<String>,
     on_surface_variant: Option<String>,
     outline: Option<String>,
+    outline_variant: Option<String>,
     primary: Option<String>,
+    on_primary: Option<String>,
     secondary_container: Option<String>,
+    error: Option<String>,
 }
 
 impl ColorOverrides {
@@ -1131,8 +1143,11 @@ impl ColorOverrides {
             (&self.on_surface, &mut colors.on_surface),
             (&self.on_surface_variant, &mut colors.on_surface_variant),
             (&self.outline, &mut colors.outline),
+            (&self.outline_variant, &mut colors.outline_variant),
             (&self.primary, &mut colors.primary),
+            (&self.on_primary, &mut colors.on_primary),
             (&self.secondary_container, &mut colors.secondary_container),
+            (&self.error, &mut colors.error),
         ];
         for (replacement, role) in roles {
             if let Some(text) = replacement {

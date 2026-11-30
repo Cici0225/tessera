@@ -152,8 +152,9 @@ impl ColorRoles {
         ];
         self.on_surface = legible(self.on_surface, &grounds, TEXT);
         self.on_surface_variant = legible(self.on_surface_variant, &grounds, TEXT);
-        // Also a field with the color of the surface written on it.
         self.primary = legible(self.primary, &grounds[..2], TEXT);
+        self.on_primary = legible(self.on_primary, &[self.primary], TEXT);
+        self.error = legible(self.error, &grounds[..2], TEXT);
         self.outline = legible(self.outline, &grounds[..1], GRAPHIC);
     }
 }

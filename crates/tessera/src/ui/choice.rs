@@ -227,7 +227,7 @@ pub fn choice_button(
     state: InteractionState,
 ) -> Div {
     let (ground, text) = if prominent {
-        (theme.colors.primary, theme.colors.surface_container)
+        (theme.colors.primary, theme.colors.on_primary)
     } else {
         (
             theme.colors.surface_container_highest,

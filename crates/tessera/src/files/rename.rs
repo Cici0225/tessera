@@ -317,7 +317,7 @@ impl BatchRename {
         language: Language,
     ) -> gpui::Stateful<gpui::Div> {
         let (back, fore) = match strong {
-            true => (theme.colors.primary, theme.colors.surface_container),
+            true => (theme.colors.primary, theme.colors.on_primary),
             false => (
                 theme.colors.surface_container_highest,
                 theme.colors.on_surface,
@@ -345,7 +345,7 @@ impl BatchRename {
         let rows: Vec<AnyElement> = match &self.planned {
             Err(conflict) => vec![
                 div()
-                    .text_color(gpui::rgb(0xe5534b))
+                    .text_color(theme.colors.error)
                     .child(conflict.said(language))
                     .into_any_element(),
             ],
@@ -418,7 +418,7 @@ impl Render for BatchRename {
             .rounded(theme.shape.large)
             .bg(theme.colors.surface_container)
             .border_1()
-            .border_color(theme.colors.outline.opacity(0.3))
+            .border_color(theme.colors.outline_variant)
             .shadow_lg()
             .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(

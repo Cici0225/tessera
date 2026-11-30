@@ -457,7 +457,7 @@ impl Render for DetailsPane {
         let problem = self.problem.clone().map(|problem| {
             div()
                 .text_size(small)
-                .text_color(gpui::rgb(0xe5534b))
+                .text_color(theme.colors.error)
                 .child(problem)
         });
         frame

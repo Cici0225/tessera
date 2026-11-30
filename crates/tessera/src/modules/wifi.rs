@@ -654,7 +654,7 @@ impl WifiList {
                 theme.colors.primary,
                 self.go.state(window),
             ))
-            .text_color(theme.colors.surface_container)
+            .text_color(theme.colors.on_primary)
             .child(SharedString::new(Language::of(cx).say("Join")));
         let go = Interaction::track(go, cx, |this: &mut Self| Some(&mut this.go));
         let go = go.on_click(cx.listener(|this, _, _, cx| this.submit(cx)));

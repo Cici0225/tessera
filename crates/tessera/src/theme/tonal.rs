@@ -4,9 +4,10 @@
 //! Color roles derived from one seed color.
 //!
 //! The roles are tones of palettes that share the hue of the seed, as in
-//! Material 3, but the palettes are built in the OKLCH color space rather
-//! than in Material's HCT, so the results are close to those of the
-//! Material tools without being equal to them.
+//! Material 3; only the error palette is red for any seed. The palettes
+//! are built in the OKLCH color space rather than in Material's HCT, so
+//! the results are close to those of the Material tools without being
+//! equal to them.
 
 use gpui::rgb;
 
@@ -17,6 +18,11 @@ const PRIMARY_CHROMA: f32 = 0.11;
 const SECONDARY_CHROMA: f32 = 0.045;
 const NEUTRAL_CHROMA: f32 = 0.012;
 const NEUTRAL_VARIANT_CHROMA: f32 = 0.022;
+const ERROR_CHROMA: f32 = 0.17;
+
+/// The red the error palette is built from whatever the seed: the error
+/// color of the Material 3 baseline scheme.
+const ERROR_SEED: [u8; 3] = [0xb3, 0x26, 0x1e];
 
 /// A seed less colorful than this has no hue to follow, and gives grays.
 const GRAY_SEED: f32 = 0.01;
@@ -24,9 +30,8 @@ const GRAY_SEED: f32 = 0.01;
 /// The roles for the seed `[red, green, blue]`: light text on dark
 /// surfaces, or, if `light`, dark text on light surfaces.
 pub fn roles(seed: [u8; 3], light: bool) -> ColorRoles {
-    let [_, a, b] = oklab(seed.map(|channel| linear(f32::from(channel) / 255.)));
-    let colorful = a.hypot(b) >= GRAY_SEED;
-    let hue = b.atan2(a);
+    let (hue, chroma) = hue_of(seed);
+    let colorful = chroma >= GRAY_SEED;
     let role = |chroma: f32, tone: f32| {
         let chroma = if colorful { chroma } else { 0. };
         rgb(color(hue, chroma, tone)).into()
@@ -39,9 +44,18 @@ pub fn roles(seed: [u8; 3], light: bool) -> ColorRoles {
         on_surface: role(NEUTRAL_CHROMA, tone(90., 10.)),
         on_surface_variant: role(NEUTRAL_VARIANT_CHROMA, tone(80., 30.)),
         outline: role(NEUTRAL_VARIANT_CHROMA, tone(60., 50.)),
+        outline_variant: role(NEUTRAL_VARIANT_CHROMA, tone(30., 80.)),
         primary: role(PRIMARY_CHROMA, tone(80., 40.)),
+        on_primary: role(PRIMARY_CHROMA, tone(20., 100.)),
         secondary_container: role(SECONDARY_CHROMA, tone(30., 90.)),
+        error: rgb(color(hue_of(ERROR_SEED).0, ERROR_CHROMA, tone(80., 40.))).into(),
     }
+}
+
+/// The hue of `[red, green, blue]` in radians, and its OKLCH chroma.
+fn hue_of(color: [u8; 3]) -> (f32, f32) {
+    let [_, a, b] = oklab(color.map(|channel| linear(f32::from(channel) / 255.)));
+    (b.atan2(a), a.hypot(b))
 }
 
 /// The color of the hue `hue`, in radians, that is as light as the tone
@@ -188,10 +202,22 @@ mod tests {
         // Text stands out from the surface it is on.
         assert!(blue.on_surface.l > blue.surface_container.l + 0.5);
         assert!(blue.primary.l > blue.secondary_container.l + 0.3);
+        assert!(blue.primary.l > blue.on_primary.l + 0.5);
 
         let gray = roles([0x80, 0x80, 0x80], false);
         assert_eq!(gray.primary.s, 0.);
         assert_eq!(gray.surface_container.s, 0.);
+    }
+
+    #[test]
+    fn errors_stay_red_whatever_the_seed() {
+        for seed in [[0x00, 0x78, 0xd4], [0x80, 0x80, 0x80], [0x2f, 0xb3, 0xa8]] {
+            for light in [false, true] {
+                let error = roles(seed, light).error;
+                assert!(error.s > 0.3, "{error:?} is not colorful");
+                assert!(!(0.08..0.92).contains(&error.h), "{error:?} is not red");
+            }
+        }
     }
 
     #[test]
@@ -201,5 +227,6 @@ mod tests {
         assert!(light.surface_container.l > light.primary.l + 0.3);
         assert!(light.surface_container.l > light.surface_container_highest.l);
         assert!(light.secondary_container.l > light.primary.l + 0.3);
+        assert!(light.on_primary.l > light.primary.l + 0.5);
     }
 }

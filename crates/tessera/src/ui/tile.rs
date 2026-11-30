@@ -57,7 +57,7 @@ pub fn tile(
     let lit = lit.clamp(0., 1.);
     let colors = theme.colors;
     let ground = mix(colors.surface_container_highest, colors.primary, lit);
-    let ink = mix(colors.on_surface, colors.surface_container, lit);
+    let ink = mix(colors.on_surface, colors.on_primary, lit);
     let ground = match face.usable {
         true => state_layer(theme, ground, state),
         false => ground,
