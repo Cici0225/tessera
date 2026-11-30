@@ -43,9 +43,13 @@ use controls::{DeclaredState, Deed, Owner, RowKey};
 /// The directory of the configuration directory that holds theme files.
 const THEMES_DIRECTORY: &str = "themes";
 
-/// The height of a chip and the side of the round buttons in it.
+/// The height of a chip.
 const CHIP_HEIGHT: Pixels = px(28.);
-const SMALL_BUTTON: Pixels = px(20.);
+/// The side of a round button in a chip or row, the least a pointer
+/// target is given.
+const SMALL_BUTTON: Pixels = px(24.);
+/// The side of a picture or a color shown in a chip or row.
+const CHIP_MARK: Pixels = px(20.);
 
 /// How much of the content color a chip that holds buttons has, to stand
 /// out from its card.
@@ -2202,7 +2206,7 @@ impl Settings {
                         theme.colors.on_surface,
                         CHIP_TINT,
                     ))
-                    .children(image.map(|image| img(image).size(SMALL_BUTTON).flex_none()))
+                    .children(image.map(|image| img(image).size(CHIP_MARK).flex_none()))
                     .child(pin_title(pin))
                     .child(remove),
             );

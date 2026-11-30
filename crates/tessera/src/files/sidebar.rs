@@ -621,7 +621,7 @@ impl Sidebar {
                 let toggled = address.clone();
                 let chevron = div()
                     .id(("files-side-chevron", index))
-                    .size(px(18.))
+                    .size(px(24.))
                     .flex_none()
                     .flex()
                     .items_center()

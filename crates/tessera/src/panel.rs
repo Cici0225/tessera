@@ -58,7 +58,7 @@ fn lead_of(wide: [Pixels; 3], room: Pixels, gap: Pixels) -> Option<Pixels> {
 
 /// The smallest a widget is while the widgets are arranged, so that one
 /// that shows nothing at the moment can still be taken.
-const HANDLE_MIN: Pixels = px(20.);
+const HANDLE_MIN: Pixels = px(24.);
 /// The size of the button that adds a widget to a slot.
 const ADD_SIZE: Pixels = px(22.);
 /// How wide the line is that shows where a dragged widget would go, and

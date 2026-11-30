@@ -889,7 +889,7 @@ impl FilesView {
         };
         let close = div()
             .id(("files-tab-close", index))
-            .size(px(20.))
+            .size(px(24.))
             .flex_none()
             .flex()
             .items_center()

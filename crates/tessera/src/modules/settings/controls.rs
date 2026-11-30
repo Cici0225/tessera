@@ -20,8 +20,8 @@ use gpui::{
 };
 
 use super::{
-    CHIP_HEIGHT, CHIP_TINT, Control, Face, ICON_LESS, ICON_MORE, ICON_REMOVE, LIFTED, Lifted,
-    SMALL_BUTTON, Section, Settings, Stack, card, note, wrap,
+    CHIP_HEIGHT, CHIP_MARK, CHIP_TINT, Control, Face, ICON_LESS, ICON_MORE, ICON_REMOVE, LIFTED,
+    Lifted, SMALL_BUTTON, Section, Settings, Stack, card, note, wrap,
 };
 use crate::config::Config;
 use crate::config::edit::ConfigFile;
@@ -1215,7 +1215,7 @@ impl Settings {
                 let field = self.field(row, decl, text, cx);
                 let swatch = div()
                     .flex_none()
-                    .size(SMALL_BUTTON)
+                    .size(CHIP_MARK)
                     .rounded(theme.shape.full)
                     .border_1()
                     .border_color(theme.colors.outline)
