@@ -16,7 +16,7 @@ use gpui::{
 };
 
 use crate::i18n::Language;
-use crate::icons::AppIcons;
+use crate::icons::{AppIcons, IconBudget};
 use crate::module::{Module, WidgetRegistry};
 use crate::motion::{Interaction, Spring, SpringSpec, staggered};
 use crate::platform::{StartupApp, StartupEntry, StartupSource, SwitchRefusal};
@@ -27,8 +27,7 @@ use crate::ui::{RowMark, list_row, list_title, one_line, switch, tooltip};
 /// How far below its place a row starts when the list arrives.
 const ROW_TRAVEL: f32 = 10.;
 
-/// How many icons are looked for while one frame is drawn; finding one
-/// takes long enough that the rest of the rows wait for the next frames.
+/// How many icons are looked for while one frame is drawn.
 const ICONS_PER_FRAME: usize = 2;
 
 const ICON_COMMAND: &str = "\u{e756}";
@@ -113,6 +112,8 @@ struct StartupApps {
     failure: Option<SharedString>,
     /// The places of the entries whose switch is being written.
     writing: HashSet<usize>,
+    /// The icons the frame being drawn may still look for.
+    icons: IconBudget,
 }
 
 impl StartupApps {
@@ -135,6 +136,7 @@ impl StartupApps {
             arrival: Spring::new(motion.spatial, 0.),
             failure: None,
             writing: HashSet::new(),
+            icons: IconBudget::new(ICONS_PER_FRAME),
         }
     }
 
@@ -220,36 +222,26 @@ impl StartupApps {
             .animate_to(on);
     }
 
-    /// The row of the program at `index`, with its switch; its icon is
-    /// looked for while `icons_left` allows, and it goes without one,
-    /// which `owed` tells, until a later frame.
+    /// The row of the program at `index`, with its switch, and its icon
+    /// once the budget of a frame allows it.
     fn row(
         &mut self,
         index: usize,
         app: &StartupApp,
-        icons_left: &mut usize,
-        owed: &mut bool,
+        theme: &Theme,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let theme = *cx.global::<Theme>();
         let language = Language::of(cx);
         let entry = &app.entry;
         let icons = cx.global::<AppIcons>();
         let known = icons.has(&app.program.path);
-        let image = match known || *icons_left > 0 {
-            true => {
-                *icons_left -= usize::from(!known);
-                icons.of_shortcut(&app.program)
-            }
-            false => {
-                *owed = true;
-                None
-            }
-        };
+        let image = { self.icons.allows(known) }
+            .then(|| icons.of_shortcut(&app.program))
+            .flatten();
         let mark = image.map_or_else(|| RowMark::Glyph(glyph(entry.source)), RowMark::Image);
         let row = list_row(
-            &theme,
+            theme,
             mark,
             false,
             app.program.name.clone(),
@@ -265,7 +257,7 @@ impl StartupApps {
         let travel =
             { self.travels.get_mut(&key_of(entry)) }.map_or(0., |travel| travel.value(window));
         let state = self.switches[index].state(window);
-        let control = switch(&theme, ("startup-switch", index), travel, state)
+        let control = switch(theme, ("startup-switch", index), travel, state)
             .on_click(cx.listener(move |this, _, _, cx| this.flip(index, cx)));
         let control = Interaction::track(control, cx, move |this: &mut Self| {
             this.switches.get_mut(index)
@@ -310,9 +302,9 @@ impl Render for StartupApps {
         }
         let arrival = self.arrival.value(window).clamp(0., 1.);
         let count = entries.len();
-        let (mut icons_left, mut owed) = (ICONS_PER_FRAME, false);
+        self.icons.renew();
         for (index, app) in entries.iter().enumerate() {
-            let row = self.row(index, app, &mut icons_left, &mut owed, window, cx);
+            let row = self.row(index, app, &theme, window, cx);
             let arrived = staggered(arrival, index, count);
             frame = frame.child(
                 div()
@@ -325,7 +317,7 @@ impl Render for StartupApps {
             );
         }
         // The rows that went without an icon get it in the next frames.
-        if owed {
+        if self.icons.owed() {
             window.request_animation_frame();
         }
         frame

@@ -3,7 +3,7 @@
 
 //! Application icons, with the replacements the user configured.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
@@ -226,6 +226,49 @@ impl AppIcons {
             .inspect_err(|error| report!("the icon for `{name}` is ignored: {error:#}"))
             .ok()
             .flatten()
+    }
+}
+
+/// How many icons not looked for yet a list may look for while one
+/// frame is drawn: finding one takes long enough to hold the frame back,
+/// so the rows past that go without until the next frames.
+pub struct IconBudget {
+    per_frame: usize,
+    left: Cell<usize>,
+    owed: Cell<bool>,
+}
+
+impl IconBudget {
+    pub const fn new(per_frame: usize) -> Self {
+        Self {
+            per_frame,
+            left: Cell::new(per_frame),
+            owed: Cell::new(false),
+        }
+    }
+
+    /// Starts a frame, with the whole budget and nothing owed.
+    pub fn renew(&self) {
+        self.left.set(self.per_frame);
+        self.owed.set(false);
+    }
+
+    /// Whether the icon of a row may be looked for in this frame: one
+    /// `known` already costs nothing; one past the budget is owed.
+    pub fn allows(&self, known: bool) -> bool {
+        if known {
+            return true;
+        }
+        let left = self.left.get();
+        self.owed.set(self.owed.get() || left == 0);
+        self.left.set(left.saturating_sub(1));
+        left > 0
+    }
+
+    /// Whether a row went without its icon in this frame, so that the
+    /// list is drawn again.
+    pub fn owed(&self) -> bool {
+        self.owed.get()
     }
 }
 

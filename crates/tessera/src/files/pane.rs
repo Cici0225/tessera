@@ -40,7 +40,7 @@ use super::{Files, FilesConfig};
 use crate::actions::Actions;
 use crate::field::TextField;
 use crate::i18n::Language;
-use crate::icons::{AppIcons, Icon, icon_of_pixels};
+use crate::icons::{AppIcons, Icon, IconBudget, icon_of_pixels};
 use crate::menu::{MenuEntry, Menus};
 use crate::platform::{DragOut, FileDeed, UndoJournal};
 use crate::platform::{
@@ -224,10 +224,8 @@ pub struct FolderPane {
     /// What to choose once the folder was read, as after "Open file
     /// location".
     pending: Option<PathBuf>,
-    /// How many icons the frame being drawn may still look up, and
-    /// whether one was left for the next.
-    icons_left: Cell<usize>,
-    icons_owed: Cell<bool>,
+    /// The icons the frame being drawn may still look up.
+    icons: IconBudget,
     /// Whether the pane is in sight, in the tab shown; only then is its
     /// folder watched for changes.
     visible: bool,
@@ -388,8 +386,7 @@ impl FolderPane {
             reading: None,
             focus,
             width: Rc::new(Cell::new(0.)),
-            icons_left: Cell::new(ICONS_PER_FRAME),
-            icons_owed: Cell::new(false),
+            icons: IconBudget::new(ICONS_PER_FRAME),
             visible: true,
             beside: false,
             lit: false,
@@ -2292,18 +2289,11 @@ impl FolderPane {
                 .into_any_element();
         }
         let known = icons.has_of_file(&entry.path);
-        let image = match known || self.icons_left.get() > 0 {
-            true => {
-                if !known {
-                    self.icons_left.set(self.icons_left.get() - 1);
-                }
-                icons.of_file(&entry.path)
-            }
-            false => {
-                self.icons_owed.set(true);
-                None
-            }
-        };
+        let image = self
+            .icons
+            .allows(known)
+            .then(|| icons.of_file(&entry.path))
+            .flatten();
         let picture = match image {
             Some(image) => img(image).size(size).flex_none().into_any_element(),
             None => div()
@@ -2653,7 +2643,7 @@ impl FolderPane {
             }
             None => div().into_any_element(),
         };
-        if self.icons_owed.get() {
+        if self.icons.owed() {
             cx.on_next_frame(window, |_, _, cx| cx.notify());
         }
         let wanted = self
@@ -2801,8 +2791,7 @@ impl FolderPane {
 impl Render for FolderPane {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
-        self.icons_left.set(ICONS_PER_FRAME);
-        self.icons_owed.set(false);
+        self.icons.renew();
         let language = Language::of(cx);
         self.language = language;
         let content = match (self.history.current(), &self.problem) {
