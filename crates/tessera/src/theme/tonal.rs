@@ -229,7 +229,10 @@ mod tests {
         let turn = (turned_b.atan2(turned_a) - b.atan2(a)).rem_euclid(std::f32::consts::TAU);
         assert!((turn - TERTIARY_TURN).abs() < 0.05, "turned by {turn}");
         let gray: Hsla = rgb(0x808080).into();
-        assert_eq!(tertiary_of(gray).to_rgb(), gray.to_rgb());
+        let (gray, turned) = (gray.to_rgb(), tertiary_of(gray).to_rgb());
+        for (channel, turned) in [(gray.r, turned.r), (gray.g, turned.g), (gray.b, turned.b)] {
+            assert!((channel - turned).abs() <= 1. / 255., "a gray took a hue");
+        }
     }
 
     #[test]

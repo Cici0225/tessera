@@ -1222,6 +1222,65 @@ impl Marketplace {
     }
 
     /// The tabs of the kinds, each with the number of its updates.
+    /// The offers of the tab shown, dealt out over the columns, or what
+    /// stands in their place while there are none.
+    fn offered(
+        &self,
+        cards: Vec<AnyElement>,
+        reading: bool,
+        theme: &Theme,
+        language: Language,
+    ) -> AnyElement {
+        let note = |text: &'static str| {
+            div()
+                .flex_1()
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_color(theme.colors.on_surface_variant)
+                .child(language.say(text))
+                .into_any_element()
+        };
+        match (cards.is_empty(), reading) {
+            (true, true) => note("Reading the registries…"),
+            (true, false) => note(nothing_offered(self.kind)),
+            (false, _) => {
+                // Dealt out like cards, so that the columns stay even.
+                let mut columns: Vec<Vec<AnyElement>> = Vec::new();
+                columns.resize_with(self.columns.max(1), Vec::new);
+                let count = columns.len();
+                for (index, card) in cards.into_iter().enumerate() {
+                    columns[index % count].push(card);
+                }
+                let columns = columns.into_iter().map(|cards| {
+                    div()
+                        .flex_1()
+                        .min_w(px(0.))
+                        .flex()
+                        .flex_col()
+                        .children(cards)
+                });
+                let offered = div()
+                    .w_full()
+                    .flex()
+                    .items_start()
+                    .gap(theme.spacing.medium)
+                    .children(columns);
+                if self.scrolls {
+                    div()
+                        .id("offered")
+                        .flex_1()
+                        .min_h(px(0.))
+                        .overflow_y_scroll()
+                        .child(offered)
+                        .into_any_element()
+                } else {
+                    offered.into_any_element()
+                }
+            }
+        }
+    }
+
     fn render_tabs(
         &mut self,
         window: &Window,
@@ -1379,54 +1438,7 @@ impl Render for Marketplace {
                 .child(self.control(2, label, false, Self::toggle_links, window, cx))
         });
 
-        let note = |text: &'static str| {
-            div()
-                .flex_1()
-                .flex()
-                .items_center()
-                .justify_center()
-                .text_color(theme.colors.on_surface_variant)
-                .child(language.say(text))
-                .into_any_element()
-        };
-        let list = match (cards.is_empty(), reading) {
-            (true, true) => note("Reading the registries…"),
-            (true, false) => note(nothing_offered(kind)),
-            (false, _) => {
-                // Dealt out like cards, so that the columns stay even.
-                let mut columns: Vec<Vec<AnyElement>> = Vec::new();
-                columns.resize_with(self.columns.max(1), Vec::new);
-                let count = columns.len();
-                for (index, card) in cards.into_iter().enumerate() {
-                    columns[index % count].push(card);
-                }
-                let columns = columns.into_iter().map(|cards| {
-                    div()
-                        .flex_1()
-                        .min_w(px(0.))
-                        .flex()
-                        .flex_col()
-                        .children(cards)
-                });
-                let offered = div()
-                    .w_full()
-                    .flex()
-                    .items_start()
-                    .gap(theme.spacing.medium)
-                    .children(columns);
-                if self.scrolls {
-                    div()
-                        .id("offered")
-                        .flex_1()
-                        .min_h(px(0.))
-                        .overflow_y_scroll()
-                        .child(offered)
-                        .into_any_element()
-                } else {
-                    offered.into_any_element()
-                }
-            }
-        };
+        let list = self.offered(cards, reading, &theme, language);
         let root = div()
             .flex()
             .flex_col()
