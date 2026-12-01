@@ -254,14 +254,17 @@ enum Kind {
 }
 
 impl Kind {
-    /// The answer number `choice` of a choice.
-    fn answer(self, choice: usize) -> Option<Answer> {
+    /// The answers of a choice, in order, each with what it says in
+    /// `language`; none for a number or a switch.
+    fn offered(self, language: Language) -> Vec<(SharedString, Answer)> {
         match self {
-            Self::Choice(answers) | Self::Grid(answers) => {
-                answers.get(choice).map(|&(_, answer)| answer)
-            }
-            Self::Moment(answers) => answers.get(choice).copied(),
-            Self::Count { .. } | Self::Switch { .. } => None,
+            Self::Choice(answers) | Self::Grid(answers) => { answers.iter() }
+                .map(|&(label, answer)| (language.say(label).into(), answer))
+                .collect(),
+            Self::Moment(answers) => { answers.iter() }
+                .map(|&answer| (moment_shown(answer, language), answer))
+                .collect(),
+            Self::Count { .. } | Self::Switch { .. } => Vec::new(),
         }
     }
 
@@ -1519,7 +1522,8 @@ impl Settings {
                 let Some(setting) = SETTINGS.get(index) else {
                     return;
                 };
-                if let Some(answer) = setting.kind.answer(choice) {
+                let offered = setting.kind.offered(Language::of(cx));
+                if let Some(&(_, answer)) = offered.get(choice) {
                     self.put(setting.target, answer, cx);
                 }
             }
@@ -2397,37 +2401,22 @@ impl Settings {
         let language = Language::of(cx);
         let setting = &SETTINGS[index];
         let current = self.current(setting.target).cloned();
-        // Each answer of a choice, with what it says, as the setting at
-        // `index` takes it.
-        let offers = |answers: Vec<(SharedString, Answer)>| -> Vec<Offer> {
-            { answers.into_iter().enumerate() }
-                .map(|(choice, (text, answer))| Offer {
-                    text,
-                    control: Control::Set(index, choice),
-                    chosen: answer.is(current.as_ref()),
-                })
-                .collect()
-        };
-        let said = |answers: &'static [(&'static str, Answer)]| {
-            { answers.iter() }
-                .map(|&(label, answer)| (language.say(label).into(), answer))
-                .collect()
-        };
-        let menu = Control::Menu(Menu::Setting(index));
+        // Each answer of a choice, as the setting at `index` takes it.
+        let offers = { setting.kind.offered(language).into_iter().enumerate() }
+            .map(|(choice, (text, answer))| Offer {
+                text,
+                control: Control::Set(index, choice),
+                chosen: answer.is(current.as_ref()),
+            })
+            .collect();
         match setting.kind {
             Kind::Choice(_) | Kind::Moment(_) => {
-                let answers = match setting.kind {
-                    Kind::Moment(answers) => { answers.iter() }
-                        .map(|&answer| (moment_shown(answer, language), answer))
-                        .collect(),
-                    Kind::Choice(answers) => said(answers),
-                    _ => Vec::new(),
-                };
+                let menu = Control::Menu(Menu::Setting(index));
                 let room =
                     self.room_beside(language.say(setting.title), Across::Column, &theme, window);
-                self.one_of(menu, offers(answers), room, window, cx)
+                self.one_of(menu, offers, room, window, cx)
             }
-            Kind::Grid(answers) => self.place_grid(offers(said(answers)), window, cx),
+            Kind::Grid(_) => self.place_grid(offers, window, cx),
             Kind::Count {
                 min, max, unset, ..
             } => {
