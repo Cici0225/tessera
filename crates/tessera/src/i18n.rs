@@ -579,7 +579,10 @@ const RUSSIAN: &[(&str, &str)] = &[
     ("Hides under windows", "Скрывается под окнами"),
     ("every display", "все экраны"),
     ("the primary display", "основной экран"),
-    ("Not in the layout", "Нет в раскладке"),
+    (
+        "None of the widgets set here is in the layout.",
+        "Виджетов, которые настраиваются здесь, нет в раскладке.",
+    ),
     // Settings: options of widgets.
     ("Clock", "Часы"),
     ("Format", "Формат"),

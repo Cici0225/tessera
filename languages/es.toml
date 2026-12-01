@@ -196,7 +196,7 @@ short-weekdays = ["Lu", "Ma", "Mi", "Ju", "Vi", "Sá", "Do"]
 "Hides under windows" = "Se oculta bajo las ventanas"
 "every display" = "todas las pantallas"
 "the primary display" = "la pantalla principal"
-"Not in the layout" = "No está en el diseño"
+"None of the widgets set here is in the layout." = "Ninguno de los widgets que se ajustan aquí está en el diseño."
 
 # Settings: options of widgets.
 "Clock" = "Reloj"

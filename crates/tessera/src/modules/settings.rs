@@ -2319,7 +2319,9 @@ impl Settings {
     }
 
     /// The cards of the settings of `section`: those that follow each
-    /// other with the same card stand on one.
+    /// other with the same card stand on one. A setting of a widget the
+    /// layout lacks is left out, and a card named as its part is not
+    /// titled again.
     fn setting_cards(
         &mut self,
         section: Section,
@@ -2331,27 +2333,24 @@ impl Settings {
         let language = Language::of(cx);
         let mut cards: Vec<(&'static str, usize, gpui::Div)> = Vec::new();
         for (index, setting) in SETTINGS.iter().enumerate() {
-            if setting.section != section {
-                continue;
-            }
-            if cards.last().is_none_or(|(name, ..)| *name != setting.card) {
-                cards.push((setting.card, 1, card(&theme, language.say(setting.card))));
-            }
             let missing = match setting.target {
                 Target::Widget(widget, _) => config.widget(widget).is_none(),
                 _ => false,
             };
+            if setting.section != section || missing {
+                continue;
+            }
+            if cards.last().is_none_or(|(name, ..)| *name != setting.card) {
+                let titled = setting.card != section.title();
+                let title = titled.then(|| heading(&theme, language.say(setting.card)));
+                let card = ground(&theme).children(title);
+                cards.push((setting.card, usize::from(titled), card));
+            }
             let hidden = !setting.shown.now(config);
-            let line = if missing {
-                // Said once for the card, however many settings it has.
-                let said = cards.last().is_some_and(|(_, weight, _)| *weight > 1);
-                (!said).then(|| note(&theme, language.say("Not in the layout")))
-            } else if hidden {
-                None
-            } else {
+            let line = (!hidden).then(|| {
                 let chooser = self.chooser(index, window, cx);
-                Some(line(&theme, language.say(setting.title), chooser))
-            };
+                line(&theme, language.say(setting.title), chooser)
+            });
             let Some((_, weight, card)) = cards.pop() else {
                 continue;
             };
@@ -2539,6 +2538,10 @@ impl Settings {
             Section::Widgets | Section::Tray | Section::Windows => {}
         }
         shared.extend(self.setting_cards(section, config, window, cx));
+        if wide.is_empty() && shared.is_empty() {
+            let lacking = "None of the widgets set here is in the layout.";
+            wide.push(note(&theme, language.say(lacking)).into_any_element());
+        }
         (wide, shared)
     }
 }
@@ -2575,6 +2578,11 @@ fn stepper_room(shows: &[SharedString], least: Pixels, theme: &Theme, window: &W
 
 /// A card: a rounded field with the title of what it holds.
 fn card(theme: &Theme, title: impl Into<SharedString>) -> gpui::Div {
+    ground(theme).child(heading(theme, title))
+}
+
+/// The rounded field of a card, without a title.
+fn ground(theme: &Theme) -> gpui::Div {
     div()
         .p(theme.spacing.medium)
         .flex()
@@ -2582,7 +2590,6 @@ fn card(theme: &Theme, title: impl Into<SharedString>) -> gpui::Div {
         .gap(theme.spacing.small + theme.spacing.tiny)
         .rounded(theme.card_radius())
         .bg(theme.colors.surface_container_highest)
-        .child(heading(theme, title))
 }
 
 /// The title of a part of the settings.

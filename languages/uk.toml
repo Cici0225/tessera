@@ -196,7 +196,7 @@ short-weekdays = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Нд"]
 "Hides under windows" = "Приховується під вікнами"
 "every display" = "кожен дисплей"
 "the primary display" = "основний дисплей"
-"Not in the layout" = "Немає в макеті"
+"None of the widgets set here is in the layout." = "Віджетів, які налаштовуються тут, немає в макеті."
 
 # Settings: options of widgets.
 "Clock" = "Годинник"
