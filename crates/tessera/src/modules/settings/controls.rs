@@ -38,7 +38,7 @@ use crate::theme::{
     ACCENT_THEME, BUILTIN_THEME, Theme, WALLPAPER_THEME, affected_groups, declared_settings,
 };
 use crate::ui::focus::{KeyboardStop, Stops};
-use crate::ui::{InstantStates, Slider, icon, switch};
+use crate::ui::{InstantStates, Slider, icon, switch, text_width};
 
 /// How long typing has to pause before what was typed is written.
 const TYPING_PAUSE: Duration = Duration::from_millis(300);
@@ -621,9 +621,7 @@ impl Settings {
         if made != Some(decl) {
             let language = Language::of(cx);
             let theme = *cx.global::<Theme>();
-            let placeholder = { decl.placeholder.as_ref().or(decl.unset_label.as_ref()) }
-                .map(|label| label.text(language))
-                .unwrap_or_default();
+            let placeholder = decl.placeholder_text(language);
             let held = match decl.kind {
                 Kind::Toggle => Held::Switch(Spring::new(theme.motion.spatial_fast, 0.)),
                 Kind::Slider => {
@@ -1163,18 +1161,35 @@ impl Settings {
                     plain.unit = None;
                     plain.shown_number(number)
                 });
+                let numbered = shown.is_some();
                 let field = self.field(row, decl, shown.unwrap_or_default(), cx);
                 let [less, more] = [(false, ICON_LESS), (true, ICON_MORE)].map(|(up, glyph)| {
                     self.control(deed(Deed::Step(up)), Face::Glyph(glyph), window, cx)
                 });
-                let unit = decl.unit.clone().filter(|unit| !unit.is_empty());
+                // A unit belongs to a number, not to what the empty field
+                // says instead.
+                let unit = { decl.unit.clone() }.filter(|unit| !unit.is_empty() && numbered);
+                // As wide as what the empty field says, padding and all.
+                let placeholder: SharedString = decl.placeholder_text(language).into();
+                let typography = theme.typography;
+                let room = text_width(
+                    &placeholder,
+                    typography.family,
+                    typography.label_size,
+                    window,
+                ) + theme.spacing.medium * 2.;
                 let stepper = div()
                     .flex_none()
                     .flex()
                     .items_center()
                     .gap(theme.spacing.tiny)
                     .child(less)
-                    .child(div().w(px(NUMBER_WIDTH)).flex().child(field))
+                    .child(
+                        div()
+                            .w(room.max(px(NUMBER_WIDTH)).ceil())
+                            .flex()
+                            .child(field),
+                    )
                     .child(more)
                     .children(unit.map(|unit| {
                         div()

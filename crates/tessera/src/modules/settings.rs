@@ -38,7 +38,7 @@ use crate::theme::WALLPAPER_THEME;
 use crate::theme::{ACCENT_THEME, Theme};
 use crate::tiling::TileLayout;
 use crate::ui::focus::{self, KeyboardStop, Stops};
-use crate::ui::{icon, state_layer, switch};
+use crate::ui::{icon, state_layer, switch, text_width};
 use controls::{DeclaredState, Deed, Owner, RowKey};
 
 /// The directory of the configuration directory that holds theme files.
@@ -2369,12 +2369,23 @@ impl Settings {
                     .children(chips)
                     .into_any_element()
             }
-            Kind::Count { unset, .. } => {
+            Kind::Count {
+                min, max, unset, ..
+            } => {
                 let number = current.as_ref().and_then(toml::Value::as_integer);
-                let shown: SharedString = match number {
+                let unset: SharedString = language.say(unset).into();
+                let shown = match number {
                     Some(number) => number.to_string().into(),
-                    None => language.say(unset).into(),
+                    None => unset.clone(),
                 };
+                // As wide as the widest thing it can show, so that its
+                // buttons stay where they are as it counts.
+                let typography = theme.typography;
+                let room = [unset, min.to_string().into(), max.to_string().into()]
+                    .iter()
+                    .map(|text| text_width(text, typography.family, typography.label_size, window))
+                    .fold(COUNT_WIDTH, Pixels::max)
+                    .ceil();
                 let less = self.control(
                     Control::Step(index, false),
                     Face::Glyph(ICON_LESS),
@@ -2393,7 +2404,7 @@ impl Settings {
                     .items_center()
                     .gap(theme.spacing.tiny)
                     .child(less)
-                    .child(div().w(COUNT_WIDTH).flex().justify_center().child(shown))
+                    .child(div().w(room).flex().justify_center().child(shown))
                     .child(more)
                     .into_any_element()
             }

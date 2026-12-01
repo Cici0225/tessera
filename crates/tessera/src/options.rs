@@ -252,6 +252,14 @@ pub fn is_color(text: &str) -> bool {
 }
 
 impl OptionDecl {
+    /// What an empty field of the option shows: its placeholder, or else
+    /// what leaving it unset means.
+    pub fn placeholder_text(&self, language: Language) -> String {
+        { self.placeholder.as_ref().or(self.unset_label.as_ref()) }
+            .map(|label| label.text(language))
+            .unwrap_or_default()
+    }
+
     /// An optional number from `min` to `max` in steps of `step` that
     /// starts at `start`, for a row of Tessera's own settings to step as a
     /// declared number steps.
