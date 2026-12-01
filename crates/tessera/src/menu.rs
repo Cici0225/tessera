@@ -10,9 +10,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    App, Bounds, Context, FontWeight, Global, InteractiveElement, IntoElement, ParentElement,
+    App, Bounds, Context, Font, FontWeight, Global, InteractiveElement, IntoElement, ParentElement,
     Render, RenderImage, SharedString, StatefulInteractiveElement, Styled, Subscription, Window,
-    WindowHandle, div, img, point, px, size,
+    WindowHandle, div, font, img, point, px, size,
 };
 
 use crate::i18n::Language;
@@ -22,8 +22,11 @@ use crate::popup::{PopupAnchor, floating_panel, open_floating, retire_floating};
 use crate::theme::Theme;
 use crate::ui::{icon, one_line, release_hover, state_layer};
 
-/// The width of a menu, in logical pixels.
+/// The least and the most a menu is wide, in logical pixels; between
+/// them it is as wide as its widest entry, and beyond the most a label is
+/// cut off.
 const WIDTH: f32 = 208.;
+const MAX_WIDTH: f32 = 320.;
 
 /// The height of an entry.
 const ROW_HEIGHT: f32 = 36.;
@@ -160,13 +163,14 @@ impl Menus {
             return;
         }
         cx.global_mut::<Self>().opened += 1;
-        let frame = anchor.frame(WIDTH, height_of(entries.len(), cx));
+        let (width, height) = (width_of(&entries, false, cx), height_of(entries.len(), cx));
+        let frame = anchor.frame(width, height);
         let rough = Bounds {
             origin: point(
                 px(frame.left as f32 / anchor.scale),
                 px(frame.top as f32 / anchor.scale),
             ),
-            size: size(px(WIDTH), px(height_of(entries.len(), cx))),
+            size: size(px(width), px(height)),
         };
         let opened = open_floating(rough, anchor.display_id, true, cx, |window, cx| {
             let adopted = NativeSurface::of(window).and_then(|native| {
@@ -206,15 +210,68 @@ fn height_of(rows: usize, cx: &App) -> f32 {
     let theme = cx.global::<Theme>();
     let padding = theme.spacing.small / px(1.);
     let gap = theme.spacing.tiny / px(1.);
-    extent(rows, padding, gap).1
+    extent(rows, padding, gap)
 }
 
-/// The logical width and height of the panel of a menu of `rows` entries,
-/// `gap` apart and `padding` from its border.
-fn extent(rows: usize, padding: f32, gap: f32) -> (f32, f32) {
+/// The logical height of the panel of a menu of `rows` entries, `gap`
+/// apart and `padding` from its border.
+fn extent(rows: usize, padding: f32, gap: f32) -> f32 {
     let rows = rows.min(ROWS_SHOWN) as f32;
-    let height = rows * ROW_HEIGHT + (rows - 1.).max(0.) * gap + padding * 2.;
-    (WIDTH, height)
+    rows * ROW_HEIGHT + (rows - 1.).max(0.) * gap + padding * 2.
+}
+
+/// The logical width of the panel of a menu that shows `entries`, below a
+/// way back where `back`: as wide as its widest line laid out as
+/// [`MenuView::line`] lays it out, within [`WIDTH`] and [`MAX_WIDTH`].
+///
+/// A menu is placed before its window is drawn, so the lines are measured
+/// by the advances of their characters rather than shaped; the label of a
+/// line still cuts itself off where that falls short.
+fn width_of(entries: &[MenuEntry], back: bool, cx: &App) -> f32 {
+    let theme = cx.global::<Theme>();
+    let size = theme.typography.label_size;
+    let text = cx.text_system();
+    let measure = |family: &'static str, weight: FontWeight, line: &str| -> f32 {
+        let id = text.resolve_font(&Font {
+            weight,
+            ..font(family)
+        });
+        { line.chars() }
+            .filter_map(|letter| text.advance(id, size, letter).ok())
+            .map(|advance| advance.width / px(1.))
+            .sum()
+    };
+    let label = |line: &str, weight| measure(theme.typography.family, weight, line);
+    let glyph = |glyph: &str| measure(theme.typography.icon_family, FontWeight::NORMAL, glyph);
+    let gap = theme.spacing.medium / px(1.);
+    let line = |entry: &MenuEntry| {
+        if let Deed::Name = entry.deed {
+            return label(&entry.label, FontWeight::MEDIUM);
+        }
+        let lead = match entry.picture {
+            Some(_) => size / px(1.) * PICTURE_SIZE,
+            None => glyph(entry.glyph),
+        };
+        let trailing = match (&entry.deed, entry.checked) {
+            (Deed::Open(_), _) => Some(ICON_MORE),
+            (_, true) => Some(ICON_CHECKED),
+            _ => None,
+        };
+        let ends = trailing
+            .into_iter()
+            .chain(entry.aside.as_ref().map(|(glyph, _)| *glyph));
+        lead + gap
+            + label(&entry.label, FontWeight::NORMAL)
+            + ends.map(|end| gap + glyph(end)).sum::<f32>()
+    };
+    let back = back.then(|| {
+        let words = Language::of(cx).say("Back");
+        glyph(ICON_BACK) + gap + label(words, FontWeight::NORMAL)
+    });
+    let widest = entries.iter().map(line).chain(back).fold(0., f32::max);
+    // The padding of a line on both sides, then that of the panel.
+    let padding = 2. * (gap + theme.spacing.small / px(1.));
+    (widest + padding).ceil().clamp(WIDTH, MAX_WIDTH)
 }
 
 /// The root view of a menu window.
@@ -292,7 +349,12 @@ impl MenuView {
         self.rows = (0..self.lines())
             .map(|_| Interaction::new(&motion))
             .collect();
-        let frame = self.anchor.frame(WIDTH, height_of(self.lines(), cx));
+        let shown = self
+            .levels
+            .last()
+            .map_or(&[][..], |entries| entries.as_slice());
+        let width = width_of(shown, self.levels.len() > 1, cx);
+        let frame = self.anchor.frame(width, height_of(self.lines(), cx));
         match NativeSurface::of(window) {
             // The window learns its new size only if it is given while
             // nothing of the user interface is being worked on.
@@ -451,8 +513,8 @@ mod tests {
 
     #[test]
     fn a_menu_is_as_tall_as_its_entries_and_what_is_between_them() {
-        assert_eq!(extent(1, 8., 4.), (WIDTH, 52.));
-        assert_eq!(extent(3, 8., 4.), (WIDTH, 132.));
+        assert_eq!(extent(1, 8., 4.), 52.);
+        assert_eq!(extent(3, 8., 4.), 132.);
         assert_eq!(extent(40, 8., 4.), extent(ROWS_SHOWN, 8., 4.));
     }
 
