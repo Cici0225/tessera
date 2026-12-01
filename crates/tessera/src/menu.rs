@@ -10,9 +10,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    App, Bounds, Context, Font, FontWeight, Global, InteractiveElement, IntoElement, ParentElement,
-    Render, RenderImage, SharedString, StatefulInteractiveElement, Styled, Subscription, Window,
-    WindowHandle, div, font, img, point, px, size,
+    App, Bounds, Context, FontWeight, Global, InteractiveElement, IntoElement, ParentElement,
+    Pixels, Render, RenderImage, SharedString, StatefulInteractiveElement, Styled, Subscription,
+    Window, WindowHandle, div, img, point, px, size,
 };
 
 use crate::i18n::Language;
@@ -20,12 +20,12 @@ use crate::motion::{Interaction, Spring};
 use crate::platform::{NativeSurface, ScreenEdge};
 use crate::popup::{PopupAnchor, floating_panel, open_floating, retire_floating};
 use crate::theme::Theme;
-use crate::ui::{icon, one_line, release_hover, state_layer};
+use crate::ui::{advance_width, icon, one_line, release_hover, state_layer};
 
-/// The least and the most a menu is wide, in logical pixels; between
-/// them it is as wide as its widest entry, and beyond the most a label is
-/// cut off.
-const WIDTH: f32 = 208.;
+/// The least a menu is wide, in logical pixels, however short its entries.
+const MIN_WIDTH: f32 = 208.;
+
+/// The most a menu is wide, in logical pixels; a longer label is cut off.
 const MAX_WIDTH: f32 = 320.;
 
 /// The height of an entry.
@@ -173,7 +173,8 @@ impl Menus {
             return;
         }
         cx.global_mut::<Self>().opened += 1;
-        let (width, height) = (width_of(&entries, false, cx), height_of(entries.len(), cx));
+        let width = width_of(entries.iter().map(Some), cx);
+        let height = height_of(entries.len(), cx);
         let frame = anchor.frame(width, height);
         let rough = Bounds {
             origin: point(
@@ -230,53 +231,56 @@ fn extent(rows: usize, padding: f32, gap: f32) -> f32 {
     rows * ROW_HEIGHT + (rows - 1.).max(0.) * gap + padding * 2.
 }
 
-/// The logical width of the panel of a menu that shows `entries`, below a
-/// way back where `back`: as wide as its widest line laid out as
-/// [`MenuView::line`] lays it out, within [`WIDTH`] and [`MAX_WIDTH`].
+/// The glyph and the label of a line that shows `entry`, or of the way
+/// back where `entry` is `None`.
+fn face(entry: Option<&MenuEntry>, language: Language) -> (&'static str, SharedString) {
+    match entry {
+        Some(entry) => (entry.glyph, entry.label.clone()),
+        None => (ICON_BACK, language.say("Back").into()),
+    }
+}
+
+/// The logical width of the panel of a menu that shows `lines`, an entry
+/// each or `None` for the way back: as wide as its widest line laid out as
+/// [`MenuView::line`] lays it out, within [`MIN_WIDTH`] and [`MAX_WIDTH`].
 ///
 /// A menu is placed before its window is drawn, so the lines are measured
 /// by the advances of their characters rather than shaped; the label of a
 /// line still cuts itself off where that falls short.
-fn width_of(entries: &[MenuEntry], back: bool, cx: &App) -> f32 {
+fn width_of<'a>(lines: impl IntoIterator<Item = Option<&'a MenuEntry>>, cx: &App) -> f32 {
     let theme = cx.global::<Theme>();
-    let size = theme.typography.label_size;
-    let text = cx.text_system();
-    let measure = |family: &'static str, weight: FontWeight, line: &str| -> f32 {
-        let id = text.resolve_font(&Font {
-            weight,
-            ..font(family)
-        });
-        { line.chars() }
-            .filter_map(|letter| text.advance(id, size, letter).ok())
-            .map(|advance| advance.width / px(1.))
-            .sum()
-    };
-    let label = |line: &str, weight| measure(theme.typography.family, weight, line);
-    let glyph = |glyph: &str| measure(theme.typography.icon_family, FontWeight::NORMAL, glyph);
-    let gap = theme.spacing.medium / px(1.);
-    let line = |entry: &MenuEntry| {
+    let language = Language::of(cx);
+    let typography = theme.typography;
+    let size = typography.label_size;
+    let label = |text: &str, weight| advance_width(text, typography.family, weight, size, cx);
+    let glyph =
+        |glyph: &str| advance_width(glyph, typography.icon_family, FontWeight::NORMAL, size, cx);
+    let gap = theme.spacing.medium;
+    let line = |entry: Option<&MenuEntry>| {
+        let (lead, text) = face(entry, language);
+        let Some(entry) = entry else {
+            return glyph(lead) + gap + label(&text, FontWeight::NORMAL);
+        };
         if let Deed::Name = entry.deed {
-            return label(&entry.label, FontWeight::MEDIUM);
+            return label(&text, FontWeight::MEDIUM);
         }
         let lead = match entry.picture {
-            Some(_) => size / px(1.) * PICTURE_SIZE,
-            None => glyph(entry.glyph),
+            Some(_) => size * PICTURE_SIZE,
+            None => glyph(lead),
         };
         let ends = { entry.trailing() }
             .into_iter()
             .chain(entry.aside.as_ref().map(|(glyph, _)| *glyph));
         lead + gap
-            + label(&entry.label, FontWeight::NORMAL)
-            + ends.map(|end| gap + glyph(end)).sum::<f32>()
+            + label(&text, FontWeight::NORMAL)
+            + ends.fold(px(0.), |width, end| width + gap + glyph(end))
     };
-    let back = back.then(|| {
-        let words = Language::of(cx).say("Back");
-        glyph(ICON_BACK) + gap + label(words, FontWeight::NORMAL)
-    });
-    let widest = entries.iter().map(line).chain(back).fold(0., f32::max);
+    let widest = lines.into_iter().map(line).fold(px(0.), Pixels::max);
     // The padding of a line on both sides, then that of the panel.
-    let padding = 2. * (gap + theme.spacing.small / px(1.));
-    (widest + padding).ceil().clamp(WIDTH, MAX_WIDTH)
+    let padding = (gap + theme.spacing.small) * 2.;
+    ((widest + padding) / px(1.))
+        .ceil()
+        .clamp(MIN_WIDTH, MAX_WIDTH)
 }
 
 /// The root view of a menu window.
@@ -358,7 +362,8 @@ impl MenuView {
             .levels
             .last()
             .map_or(&[][..], |entries| entries.as_slice());
-        let width = width_of(shown, self.levels.len() > 1, cx);
+        let back = (self.levels.len() > 1).then_some(None);
+        let width = width_of(back.into_iter().chain(shown.iter().map(Some)), cx);
         let frame = self.anchor.frame(width, height_of(self.lines(), cx));
         match NativeSurface::of(window) {
             // The window learns its new size only if it is given while
@@ -392,11 +397,7 @@ impl MenuView {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> gpui::AnyElement {
-        let language = Language::of(cx);
-        let (glyph, label) = match entry {
-            Some(entry) => (entry.glyph, entry.label.clone()),
-            None => (ICON_BACK, language.say("Back").into()),
-        };
+        let (glyph, label) = face(entry, Language::of(cx));
         let row = div()
             .id(("menu-entry", index))
             .h(px(ROW_HEIGHT))
@@ -405,7 +406,8 @@ impl MenuView {
             .flex()
             .items_center()
             .gap(theme.spacing.medium)
-            .rounded(theme.shape.medium);
+            // Concentric with the panel, which holds the lines at its padding.
+            .rounded(theme.shape.within(theme.shape.large, theme.spacing.small));
         if let Some(MenuEntry {
             deed: Deed::Name, ..
         }) = entry
