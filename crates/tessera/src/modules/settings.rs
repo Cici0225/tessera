@@ -263,6 +263,24 @@ impl Kind {
     }
 }
 
+/// When a setting is shown on its card.
+#[derive(Clone, Copy)]
+enum Shown {
+    Always,
+    /// While the configuration, as the shell runs it, has on what the
+    /// setting depends on.
+    While(fn(&Config) -> bool),
+}
+
+impl Shown {
+    fn now(self, config: &Config) -> bool {
+        match self {
+            Self::Always => true,
+            Self::While(on) => on(config),
+        }
+    }
+}
+
 /// One line of a card: something of the file, and how it is chosen.
 struct Setting {
     section: Section,
@@ -270,8 +288,12 @@ struct Setting {
     card: &'static str,
     title: &'static str,
     target: Target,
+    shown: Shown,
     kind: Kind,
 }
+
+/// What the settings of tiling depend on: tiling from the start.
+const TILING: Shown = Shown::While(|config| config.tiling.enabled);
 
 const STYLES: Kind = Kind::Choice(&[("Wave", Answer::Unset), ("Text", Answer::Text("text"))]);
 
@@ -298,6 +320,7 @@ const SETTINGS: &[Setting] = &[
         card: "Windows key",
         title: "Opens the launcher",
         target: Target::Key("windows_key"),
+        shown: Shown::Always,
         kind: Kind::Switch {
             on: Answer::Text("launcher"),
             off: Answer::Unset,
@@ -308,6 +331,7 @@ const SETTINGS: &[Setting] = &[
         card: "Contrast",
         title: "Keep text readable (WCAG 2.1 AA)",
         target: Target::Key("contrast"),
+        shown: Shown::Always,
         kind: Kind::Switch {
             on: Answer::Unset,
             off: Answer::Flag(false),
@@ -318,6 +342,7 @@ const SETTINGS: &[Setting] = &[
         card: "Notifications",
         title: "Banners",
         target: Target::Table("notifications", "banners"),
+        shown: Shown::Always,
         kind: Kind::Switch {
             on: Answer::Flag(true),
             off: Answer::Unset,
@@ -328,6 +353,7 @@ const SETTINGS: &[Setting] = &[
         card: "Notifications",
         title: "Do not disturb",
         target: Target::Table("notifications", "quiet"),
+        shown: Shown::Always,
         kind: Kind::Switch {
             on: Answer::Flag(true),
             off: Answer::Unset,
@@ -338,6 +364,7 @@ const SETTINGS: &[Setting] = &[
         card: "Notifications",
         title: "Seconds shown",
         target: Target::Table("notifications", "seconds"),
+        shown: Shown::Always,
         kind: Kind::Count {
             min: 2,
             max: 30,
@@ -351,6 +378,7 @@ const SETTINGS: &[Setting] = &[
         card: "Notifications",
         title: "Volume flyout",
         target: Target::Table("flyout", "volume"),
+        shown: Shown::Always,
         kind: Kind::Switch {
             on: Answer::Flag(true),
             off: Answer::Unset,
@@ -361,6 +389,7 @@ const SETTINGS: &[Setting] = &[
         card: "Notifications",
         title: "Where flyouts appear",
         target: Target::Table("flyout", "place"),
+        shown: Shown::While(|config| config.flyout.shows_any()),
         kind: Kind::Choice(&FLYOUT_PLACES),
     },
     Setting {
@@ -368,6 +397,7 @@ const SETTINGS: &[Setting] = &[
         card: "File manager",
         title: "Open folders in Tessera",
         target: Target::Table("files", "own"),
+        shown: Shown::Always,
         kind: Kind::Switch {
             on: Answer::Unset,
             off: Answer::Flag(false),
@@ -378,6 +408,7 @@ const SETTINGS: &[Setting] = &[
         card: "File manager",
         title: "Show hidden files",
         target: Target::Table("files", "hidden"),
+        shown: Shown::Always,
         kind: Kind::Switch {
             on: Answer::Flag(true),
             off: Answer::Unset,
@@ -388,6 +419,7 @@ const SETTINGS: &[Setting] = &[
         card: "Clock",
         title: "Format",
         target: Target::Widget("clock", "format"),
+        shown: Shown::Always,
         kind: Kind::Choice(&[
             ("Default", Answer::Unset),
             ("14:05", Answer::Text("%H:%M")),
@@ -401,6 +433,7 @@ const SETTINGS: &[Setting] = &[
         card: "Calendar",
         title: "Week starts on",
         target: Target::Widget("calendar", "week_start"),
+        shown: Shown::Always,
         kind: Kind::Choice(&[
             ("Monday", Answer::Unset),
             ("Sunday", Answer::Text("sunday")),
@@ -411,6 +444,7 @@ const SETTINGS: &[Setting] = &[
         card: "Processor",
         title: "Style",
         target: Target::Widget("cpu", "style"),
+        shown: Shown::Always,
         kind: STYLES,
     },
     Setting {
@@ -418,6 +452,7 @@ const SETTINGS: &[Setting] = &[
         card: "Memory",
         title: "Style",
         target: Target::Widget("memory", "style"),
+        shown: Shown::Always,
         kind: STYLES,
     },
     Setting {
@@ -425,6 +460,7 @@ const SETTINGS: &[Setting] = &[
         card: "Memory",
         title: "Shows",
         target: Target::Widget("memory", "show"),
+        shown: Shown::Always,
         kind: Kind::Choice(&[
             ("Percent", Answer::Unset),
             ("Gigabytes", Answer::Text("used")),
@@ -435,6 +471,7 @@ const SETTINGS: &[Setting] = &[
         card: "Battery",
         title: "Style",
         target: Target::Widget("battery", "style"),
+        shown: Shown::Always,
         kind: STYLES,
     },
     Setting {
@@ -442,6 +479,7 @@ const SETTINGS: &[Setting] = &[
         card: "Network",
         title: "Shows",
         target: Target::Widget("network", "show"),
+        shown: Shown::Always,
         kind: Kind::Choice(&[("Name", Answer::Unset), ("Icon", Answer::Text("icon"))]),
     },
     Setting {
@@ -449,6 +487,7 @@ const SETTINGS: &[Setting] = &[
         card: "Dock",
         title: "Windows of every display",
         target: Target::Widget("windows", "all_displays"),
+        shown: Shown::Always,
         kind: Kind::Switch {
             on: Answer::Flag(true),
             off: Answer::Unset,
@@ -459,6 +498,7 @@ const SETTINGS: &[Setting] = &[
         card: "Start menu",
         title: "Columns",
         target: Target::Widget("apps", "columns"),
+        shown: Shown::Always,
         kind: Kind::Count {
             min: 3,
             max: 8,
@@ -472,6 +512,7 @@ const SETTINGS: &[Setting] = &[
         card: "Tray",
         title: "Icons shown",
         target: Target::Widget("tray", "limit"),
+        shown: Shown::Always,
         kind: Kind::Count {
             min: 1,
             max: 30,
@@ -485,6 +526,7 @@ const SETTINGS: &[Setting] = &[
         card: "Tray",
         title: "Descriptions under the pointer",
         target: Target::Widget("tray", "tips"),
+        shown: Shown::Always,
         kind: Kind::Switch {
             on: Answer::Unset,
             off: Answer::Flag(false),
@@ -495,6 +537,7 @@ const SETTINGS: &[Setting] = &[
         card: "Tiling",
         title: "Tile windows",
         target: Target::Table("tiling", "enabled"),
+        shown: Shown::Always,
         kind: Kind::Switch {
             on: Answer::Flag(true),
             off: Answer::Unset,
@@ -505,6 +548,7 @@ const SETTINGS: &[Setting] = &[
         card: "Tiling",
         title: "Layout",
         target: Target::Table("tiling", "layout"),
+        shown: TILING,
         kind: Kind::Choice(&[
             ("Master", Answer::Unset),
             ("Columns", Answer::Text("columns")),
@@ -518,6 +562,7 @@ const SETTINGS: &[Setting] = &[
         card: "Tiling",
         title: "Gap",
         target: Target::Table("tiling", "gap"),
+        shown: TILING,
         kind: Kind::Count {
             min: 0,
             max: 48,
@@ -531,6 +576,7 @@ const SETTINGS: &[Setting] = &[
         card: "Tiling",
         title: "Border of the window in front",
         target: Target::Table("tiling", "border"),
+        shown: TILING,
         kind: Kind::Switch {
             on: Answer::Flag(true),
             off: Answer::Unset,
@@ -541,6 +587,7 @@ const SETTINGS: &[Setting] = &[
         card: "Window switcher",
         title: "Window previews",
         target: Target::Table("switcher", "previews"),
+        shown: Shown::Always,
         kind: Kind::Switch {
             on: Answer::Flag(true),
             off: Answer::Unset,
@@ -551,6 +598,7 @@ const SETTINGS: &[Setting] = &[
         card: "Window switcher",
         title: "Style",
         target: Target::Table("switcher", "style"),
+        shown: Shown::Always,
         kind: Kind::Choice(&[
             ("Icon tiles", Answer::Unset),
             ("Large pictures", Answer::Text("thumbnails")),
@@ -563,6 +611,7 @@ const SETTINGS: &[Setting] = &[
         card: "Window switcher",
         title: "Which windows",
         target: Target::Table("switcher", "scope"),
+        shown: Shown::Always,
         kind: Kind::Choice(&[
             ("This workspace", Answer::Unset),
             ("This display", Answer::Text("display")),
@@ -574,6 +623,7 @@ const SETTINGS: &[Setting] = &[
         card: "Window switcher",
         title: "Minimized windows",
         target: Target::Table("switcher", "minimized"),
+        shown: Shown::Always,
         kind: Kind::Choice(&[
             ("In their place", Answer::Unset),
             ("After the others", Answer::Text("last")),
@@ -585,6 +635,7 @@ const SETTINGS: &[Setting] = &[
         card: "Workspaces",
         title: "Own workspaces",
         target: Target::Table("workspaces", "own"),
+        shown: Shown::Always,
         kind: Kind::Count {
             min: 2,
             max: 9,
@@ -598,6 +649,7 @@ const SETTINGS: &[Setting] = &[
         card: "Workspaces",
         title: "Keys with a digit",
         target: Target::Table("workspaces", "keys"),
+        shown: Shown::While(|config| config.workspaces.owns()),
         kind: Kind::Choice(&[
             ("Off", Answer::Unset),
             ("Alt", Answer::Text("alt")),
@@ -1046,7 +1098,8 @@ fn theme_title(name: &str, language: Language) -> SharedString {
 
 /// Shows the configuration and changes its file.
 pub struct Settings {
-    /// What the file held when it was last read; `None` if it is unusable.
+    /// What the file held when it was last read, as the shell runs it;
+    /// `None` if it is unusable.
     config: Option<Config>,
     /// The same as a table, for the keys looked up one by one.
     table: Option<toml::Table>,
@@ -1143,7 +1196,7 @@ impl Settings {
             declared: DeclaredState::new(),
         };
         match ConfigFile::open().and_then(|file| Ok((file.config()?, file.table()))) {
-            Ok((config, table)) => (this.config, this.table) = (Some(config), table),
+            Ok((config, table)) => this.hold(config, table),
             Err(error) => this.failure = Some(error.into()),
         }
         this.look_around(cx);
@@ -1186,6 +1239,14 @@ impl Settings {
         self.running = running;
     }
 
+    /// Keeps what the file holds now: `config` as the shell runs it, with
+    /// what it does by itself as the shell, and `table` as written.
+    fn hold(&mut self, mut config: Config, table: Option<toml::Table>) {
+        crate::session::adjust(&mut config);
+        self.config = Some(config);
+        self.table = table;
+    }
+
     /// Reads the file, applies `change` to it, writes it and has the shell
     /// take it over. A change that no longer fits the file is not made.
     fn change(&mut self, cx: &mut Context<Self>, change: impl FnOnce(&mut ConfigFile) -> bool) {
@@ -1197,8 +1258,7 @@ impl Settings {
         });
         match changed {
             Ok((config, table)) => {
-                self.config = Some(config);
-                self.table = table;
+                self.hold(config, table);
                 self.failure = None;
                 // The controls now stand for other things.
                 self.interactions.clear();
@@ -2454,10 +2514,13 @@ impl Settings {
                 Target::Widget(widget, _) => config.widget(widget).is_none(),
                 _ => false,
             };
+            let hidden = !setting.shown.now(config);
             let line = if missing {
                 // Said once for the card, however many settings it has.
                 let said = cards.last().is_some_and(|(_, weight, _)| *weight > 1);
                 (!said).then(|| note(&theme, language.say("Not in the layout")))
+            } else if hidden {
+                None
             } else {
                 let chooser = self.chooser(index, window, cx);
                 Some(
@@ -2479,8 +2542,10 @@ impl Settings {
             let Some((_, weight, card)) = cards.pop() else {
                 continue;
             };
+            // A hidden setting weighs as a shown one, so that switching what
+            // it depends on leaves the cards in their columns.
             let wide = matches!(setting.kind, Kind::Choice(answers) if answers.len() > 3);
-            let weight = weight + usize::from(line.is_some()) + usize::from(wide);
+            let weight = weight + usize::from(line.is_some() || hidden) + usize::from(wide);
             cards.push((setting.card, weight, card.children(line)));
         }
         let cards = cards.into_iter();
@@ -2916,6 +2981,34 @@ mod tests {
                 "`{}` is split",
                 setting.card
             );
+        }
+    }
+
+    #[test]
+    fn a_setting_is_shown_while_what_it_depends_on_is_on() {
+        let shown = |title: &str, text: &str| {
+            let setting = SETTINGS.iter().find(|setting| setting.title == title);
+            let config: Config = toml::from_str(text).unwrap();
+            setting.unwrap().shown.now(&config)
+        };
+        assert!(shown("Tile windows", ""));
+        assert!(!shown("Gap", ""));
+        assert!(!shown("Gap", "[tiling]\nenabled = false"));
+        assert!(shown("Gap", "[tiling]\nenabled = true"));
+        assert!(!shown("Keys with a digit", ""));
+        assert!(shown("Keys with a digit", "[workspaces]\nown = 3"));
+        assert!(!shown("Where flyouts appear", "[flyout]\nvolume = false"));
+        assert!(shown("Where flyouts appear", "[flyout]\nlocks = true"));
+    }
+
+    #[test]
+    fn a_card_keeps_a_setting_that_is_always_shown() {
+        for setting in SETTINGS {
+            let card = (setting.section, setting.card);
+            let kept = SETTINGS.iter().any(|other| {
+                (other.section, other.card) == card && matches!(other.shown, Shown::Always)
+            });
+            assert!(kept, "`{}` can be left empty", setting.card);
         }
     }
 

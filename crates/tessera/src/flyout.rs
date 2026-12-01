@@ -176,6 +176,11 @@ pub struct FlyoutConfig {
 }
 
 impl FlyoutConfig {
+    /// Whether flyouts of any kind are shown.
+    pub fn shows_any(&self) -> bool {
+        KINDS.iter().any(|&kind| self.wants(kind))
+    }
+
     /// Whether flyouts of `kind` are shown.
     fn wants(&self, kind: Kind) -> bool {
         match kind {
@@ -1455,6 +1460,8 @@ mod tests {
         assert!(config.wants(Kind::Volume) && config.wants(Kind::NumLock));
         assert!(!config.wants(Kind::Layout));
         assert_eq!(config.place, FlyoutPlace::Bottom);
+        assert!(config.shows_any());
+        assert!(!FlyoutConfig::default().shows_any());
     }
 
     #[test]

@@ -154,6 +154,12 @@ impl WorkspacesConfig {
         }
     }
 
+    /// Whether Tessera keeps workspaces of its own rather than the virtual
+    /// desktops of Windows.
+    pub fn owns(&self) -> bool {
+        self.own.is_some()
+    }
+
     /// The same, with `count` workspaces of Tessera's own where it names
     /// no number: without Explorer, as when Tessera is the shell, Windows
     /// has no virtual desktops.
