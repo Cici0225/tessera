@@ -493,15 +493,11 @@ mod tests {
                 .iter()
                 .any(|line| line.contains("Windows starts Tessera"))
         );
-        assert!(lines.iter().any(|line| line.contains("USR:")));
+        let warns = |line: &String| line.contains("does not start with USR:");
+        assert!(lines.iter().any(warns));
         let mut mapped = installed.clone();
         mapped.mapping = Some("USR:Microsoft".to_owned());
-        assert!(
-            !mapped
-                .describe("tessera.exe")
-                .iter()
-                .any(|line| line.contains("USR:"))
-        );
+        assert!(!mapped.describe("tessera.exe").iter().any(warns));
     }
 
     #[test]

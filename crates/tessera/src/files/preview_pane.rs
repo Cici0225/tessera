@@ -48,8 +48,8 @@ const TEXT_READ: usize = 64 * 1024;
 /// made smaller as they are read.
 const PICTURE_SIDE: u32 = 1600;
 
-/// How tall a line of text is drawn.
-const LINE_HEIGHT: f32 = 18.;
+/// How tall a line of text is drawn, for the size of its letters.
+const LINE_SHARE: f32 = 1.5;
 
 /// The font text is drawn in, which every Windows has.
 const MONOSPACE: &str = "Consolas";
@@ -370,6 +370,7 @@ impl PreviewPane {
     fn render_text(&self, lines: Arc<Vec<SharedString>>, theme: &Theme) -> AnyElement {
         let count = lines.len();
         let color = theme.colors.on_surface;
+        let size = theme.typography.label_medium();
         uniform_list(
             "files-preview-text",
             count,
@@ -377,7 +378,7 @@ impl PreviewPane {
                 range
                     .map(|index| {
                         div()
-                            .h(px(LINE_HEIGHT))
+                            .h(size * LINE_SHARE)
                             .whitespace_nowrap()
                             .text_color(color)
                             .child(lines[index].clone())
@@ -387,7 +388,7 @@ impl PreviewPane {
         )
         .size_full()
         .font_family(MONOSPACE)
-        .text_size(theme.typography.label_medium())
+        .text_size(size)
         .into_any_element()
     }
 }
@@ -580,8 +581,8 @@ fn windows_picture(path: &Path) -> Shown {
     match decode_with_wic(path) {
         Ok((width, height, rgb)) => {
             let mut bgra = Vec::with_capacity(rgb.len() / 3 * 4);
-            for pixel in rgb.chunks_exact(3) {
-                bgra.extend_from_slice(&[pixel[2], pixel[1], pixel[0], 0xff]);
+            for [red, green, blue] in rgb.as_chunks::<3>().0 {
+                bgra.extend_from_slice(&[*blue, *green, *red, 0xff]);
             }
             let Some(buffer) = image::RgbaImage::from_raw(width, height, bgra) else {
                 return Shown::Failed("the picture has no pixels".to_owned());
@@ -625,10 +626,10 @@ fn text(path: &Path, surely: bool) -> Shown {
 /// UTF-8.
 pub fn decode_text(bytes: &[u8], surely: bool) -> Option<String> {
     let utf16 = |bytes: &[u8], little: bool| {
-        let units: Vec<u16> = { bytes.chunks_exact(2) }
+        let units: Vec<u16> = { bytes.as_chunks::<2>().0.iter() }
             .map(|pair| match little {
-                true => u16::from_le_bytes([pair[0], pair[1]]),
-                false => u16::from_be_bytes([pair[0], pair[1]]),
+                true => u16::from_le_bytes(*pair),
+                false => u16::from_be_bytes(*pair),
             })
             .collect();
         String::from_utf16_lossy(&units)

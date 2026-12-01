@@ -828,8 +828,10 @@ impl Raw {
 /// The text of NUL-terminated UTF-16 in `bytes`, little-endian.
 fn wide_text(bytes: &[u8]) -> String {
     let units: Vec<u16> = bytes
-        .chunks_exact(2)
-        .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|pair| u16::from_le_bytes(*pair))
         .take_while(|&unit| unit != 0)
         .collect();
     String::from_utf16_lossy(&units)
@@ -1245,8 +1247,10 @@ mod tests {
         assert_eq!(&bytes[..4], 20u32.to_le_bytes());
         assert_eq!(&bytes[16..20], 1u32.to_le_bytes());
         let names: Vec<u16> = bytes[20..]
-            .chunks_exact(2)
-            .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|pair| u16::from_le_bytes(*pair))
             .collect();
         let expected: Vec<u16> = "C:\\a\0b\0\0".encode_utf16().collect();
         assert_eq!(names, expected);

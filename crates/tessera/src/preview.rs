@@ -692,9 +692,8 @@ impl PreviewView {
             .items_center()
             .justify_center()
             .gap(theme.spacing.tiny);
-        let count = self.tiles[index].buttons.len();
-        for place in 0..count {
-            let (button, shown, interaction) = &mut self.tiles[index].buttons[place];
+        let buttons = self.tiles[index].buttons.iter_mut().enumerate();
+        for (place, (button, shown, interaction)) in buttons {
             if button.hidden {
                 continue;
             }

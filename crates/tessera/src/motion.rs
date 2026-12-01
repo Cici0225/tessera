@@ -183,6 +183,14 @@ pub struct InteractionState {
     pub press: f32,
 }
 
+impl InteractionState {
+    /// No pointer on the control: what one that cannot be used shows.
+    pub const REST: Self = Self {
+        hover: 0.,
+        press: 0.,
+    };
+}
+
 /// Animated pointer feedback for one control.
 #[derive(Clone, Copy, Debug)]
 pub struct Interaction {

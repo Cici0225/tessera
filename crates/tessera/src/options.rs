@@ -800,7 +800,7 @@ mod tests {
     fn pairs_go_through_the_text_the_kit_reads() {
         let zones = decl("[[setting]]\nkey = \"zones\"\nkind = \"pairs\"\nlabel = \"Zones\"\n");
         let written = zones
-            .validate(&value("\"Tokyo = +9;London=+0\nA=b=c\""))
+            .validate(&value("\"Tokyo = +9;London=+0\\nA=b=c\""))
             .unwrap();
         assert_eq!(written.as_str(), Some("Tokyo=+9; London=+0; A=b=c"));
         let pairs = parse_pairs(written.as_str().unwrap()).unwrap();

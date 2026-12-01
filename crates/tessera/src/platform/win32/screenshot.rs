@@ -76,7 +76,7 @@ fn file_name(number: u32) -> String {
 /// Pixels as GDI gives them, blue, green, red and an unused byte, made
 /// red, green, blue and opaque.
 fn opaque_rgba(mut bgra: Vec<u8>) -> Vec<u8> {
-    for pixel in bgra.chunks_exact_mut(4) {
+    for pixel in bgra.as_chunks_mut::<4>().0 {
         pixel.swap(0, 2);
         pixel[3] = u8::MAX;
     }

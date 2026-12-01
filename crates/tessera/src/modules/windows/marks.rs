@@ -46,9 +46,6 @@ const ATTENTION_DOT: f32 = 1.6;
 /// primary one, as Material 3 places it.
 const TERTIARY_TURN: f32 = 1. / 6.;
 
-/// The hue of the color of failure.
-const ERROR_HUE: f32 = 0.;
-
 /// The theme has no tertiary role yet: it is the primary color turned
 /// along the hue circle, as light and as colorful.
 pub fn tertiary(theme: &Theme) -> Hsla {
@@ -59,23 +56,12 @@ pub fn tertiary(theme: &Theme) -> Hsla {
     }
 }
 
-/// The theme has no role of failure yet: a red as light as the primary
-/// color, and at least fairly colorful.
-pub fn error(theme: &Theme) -> Hsla {
-    let primary = theme.colors.primary;
-    Hsla {
-        h: ERROR_HUE,
-        s: primary.s.max(0.6),
-        ..primary
-    }
-}
-
 /// The color of progress in `state`.
 pub fn progress_color(theme: &Theme, state: ProgressState) -> Hsla {
     match state {
         ProgressState::Normal | ProgressState::Indeterminate => theme.colors.primary,
         ProgressState::Paused => tertiary(theme),
-        ProgressState::Error => error(theme),
+        ProgressState::Error => theme.colors.error,
     }
 }
 
@@ -90,7 +76,10 @@ pub fn phase(elapsed: Duration, period: Duration) -> f32 {
 /// It comes in at the start and goes out at the end.
 pub fn travelling(phase: f32) -> (f32, f32) {
     let head = phase * (1. + SEGMENT);
-    ((head - SEGMENT).max(0.), head.min(1.))
+    // The tail written so that it is exactly 1 at the end of the travel,
+    // which `head - SEGMENT` misses by a rounding.
+    let tail = phase + SEGMENT * (phase - 1.);
+    (tail.max(0.), head.min(1.))
 }
 
 /// How strong a pulse is at `phase`: from none to full and back.
@@ -325,12 +314,10 @@ mod tests {
     }
 
     #[test]
-    fn the_derived_colors_keep_the_lightness_of_the_primary() {
+    fn the_tertiary_color_keeps_the_lightness_of_the_primary() {
         let theme = Theme::default();
         let primary = theme.colors.primary;
         assert_eq!(tertiary(&theme).l, primary.l);
         assert_ne!(tertiary(&theme).h, primary.h);
-        assert_eq!(error(&theme).h, ERROR_HUE);
-        assert!(error(&theme).s >= 0.6);
     }
 }

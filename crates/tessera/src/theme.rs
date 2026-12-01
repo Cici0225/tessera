@@ -208,7 +208,7 @@ const LEAST_TEXT: Pixels = px(10.);
 impl Typography {
     /// Title Medium: the name of what a pane or dialog shows.
     pub fn title_medium(&self) -> Pixels {
-        self.label_size * (16. / 14.)
+        (self.label_size * (16. / 14.)).max(LEAST_TEXT)
     }
 
     /// Label Medium: captions, notes and other secondary text.

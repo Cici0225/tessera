@@ -29,7 +29,7 @@ use crate::flyout::media_app_name;
 use crate::i18n::Language;
 use crate::icons::{Icon, image_of_bytes};
 use crate::module::{Module, WidgetRegistry};
-use crate::motion::{Interaction, Spring, mix};
+use crate::motion::{Interaction, InteractionState, Spring, mix};
 use crate::platform::{Media, MediaCommand, NowPlaying, Position, Repeat, SessionInfo, SessionKey};
 use crate::theme::Theme;
 use crate::ui::{DISABLED_OPACITY, icon, one_line, pill, state_layer, state_layer_of, wave_bar};
@@ -791,7 +791,10 @@ impl Controls {
             MediaCommand::Next | MediaCommand::Seek(_) | MediaCommand::Stop => 3,
             MediaCommand::Repeat(_) => 4,
         };
-        let state = self.buttons[slot].state(window);
+        let state = match enabled {
+            true => self.buttons[slot].state(window),
+            false => InteractionState::REST,
+        };
         let (base, color, width, radius) = match emphasis {
             Some(playing) => (
                 theme.colors.secondary_container,

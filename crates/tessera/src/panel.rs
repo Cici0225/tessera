@@ -175,10 +175,14 @@ struct Ghost {
 impl Ghost {
     /// The pill that stands for the widget `name` on its way.
     fn pill(theme: &Theme, name: SharedString, discarding: bool) -> Div {
-        let color = if discarding {
-            theme.colors.outline
+        // Content the contrast guard keeps legible on each ground.
+        let (color, content) = if discarding {
+            (
+                theme.colors.surface_container_highest,
+                theme.colors.on_surface,
+            )
         } else {
-            theme.colors.primary
+            (theme.colors.primary, theme.colors.on_primary)
         };
         div()
             .h(theme.bar.pill_height)
@@ -190,7 +194,7 @@ impl Ghost {
             .bg(color)
             .font_family(theme.typography.family)
             .text_size(theme.typography.label_size)
-            .text_color(theme.colors.on_primary)
+            .text_color(content)
             .whitespace_nowrap()
             .children(
                 discarding

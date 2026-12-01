@@ -854,6 +854,37 @@ pub fn tool_button(
         true => theme.colors.on_surface,
         false => theme.colors.on_surface.opacity(DISABLED_OPACITY),
     };
+    tool_face(theme, id, glyph, color).when(enabled, |button| {
+        button
+            .cursor_pointer()
+            .instant_states(gpui::transparent_black(), color)
+    })
+}
+
+/// A square button of the window that turns something on and off: its
+/// glyph, and the layers of the pointer over it, are primary while `on`.
+pub fn tool_toggle(
+    theme: &Theme,
+    id: &'static str,
+    glyph: &'static str,
+    on: bool,
+) -> gpui::Stateful<gpui::Div> {
+    let color = match on {
+        true => theme.colors.primary,
+        false => theme.colors.on_surface,
+    };
+    tool_face(theme, id, glyph, color)
+        .cursor_pointer()
+        .instant_states(gpui::transparent_black(), color)
+}
+
+/// What a button of the window shows: `glyph` in `color`.
+fn tool_face(
+    theme: &Theme,
+    id: &'static str,
+    glyph: &'static str,
+    color: Hsla,
+) -> gpui::Stateful<gpui::Div> {
     div()
         .id(id)
         .size(px(34.))
@@ -863,11 +894,6 @@ pub fn tool_button(
         .justify_center()
         .rounded(theme.shape.small)
         .text_color(color)
-        .when(enabled, |button| {
-            button
-                .cursor_pointer()
-                .instant_states(gpui::transparent_black(), color)
-        })
         .child(icon(theme, glyph))
 }
 
@@ -1139,23 +1165,19 @@ impl FilesView {
                 },
             ))
             .child(
-                tool_button(theme, "files-hidden", ICON_HIDDEN, true)
-                    .when(hidden, |button| button.text_color(theme.colors.primary))
+                tool_toggle(theme, "files-hidden", ICON_HIDDEN, hidden)
                     .on_click(on_pane(|pane, _, cx| pane.toggle_hidden(cx))),
             )
             .child(
-                tool_button(theme, "files-split", ICON_SPLIT, true)
-                    .when(split, |button| button.text_color(theme.colors.primary))
+                tool_toggle(theme, "files-split", ICON_SPLIT, split)
                     .on_click(cx.listener(|this, _, window, cx| this.toggle_split(window, cx))),
             )
             .child(
-                tool_button(theme, "files-preview", ICON_PREVIEW, true)
-                    .when(previewing, |button| button.text_color(theme.colors.primary))
+                tool_toggle(theme, "files-preview", ICON_PREVIEW, previewing)
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_preview(cx))),
             )
             .child(
-                tool_button(theme, "files-details", ICON_DETAILS_PANE, true)
-                    .when(detailing, |button| button.text_color(theme.colors.primary))
+                tool_toggle(theme, "files-details", ICON_DETAILS_PANE, detailing)
                     .on_click(cx.listener(|this, _, _, cx| this.toggle_details(cx))),
             );
         div()

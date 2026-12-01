@@ -79,8 +79,8 @@ fn user_languages() -> Vec<String> {
 
 /// The texts of a value of several strings, each ended by a NUL.
 fn texts_of(bytes: &[u8]) -> Vec<String> {
-    let units: Vec<u16> = { bytes.chunks_exact(2) }
-        .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+    let units: Vec<u16> = { bytes.as_chunks::<2>().0.iter() }
+        .map(|pair| u16::from_le_bytes(*pair))
         .collect();
     { units.split(|&unit| unit == 0) }
         .filter(|text| !text.is_empty())

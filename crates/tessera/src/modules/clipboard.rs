@@ -289,7 +289,7 @@ impl ClipList {
             .justify_center()
             .rounded(theme.shape.full)
             .text_color(color)
-            .instant_states(gpui::transparent_black(), theme.colors.on_surface)
+            .instant_states(gpui::transparent_black(), color)
             .child(icon(theme, glyph))
             .on_click(cx.listener(move |this, _, _, cx| {
                 // The row under the button would paste the item.

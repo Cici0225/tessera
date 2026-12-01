@@ -403,7 +403,7 @@ mod tests {
         assert!(mode(".EXE", MatchMode::Ends).matches("notepad.exe"));
         assert!(!mode("note", MatchMode::Ends).matches("notepad.exe"));
         assert!(mode("tepa", MatchMode::Contains).matches("Notepad.exe"));
-        assert!(!mode("x", MatchMode::Contains).matches("Notepad.exe"));
+        assert!(!mode("z", MatchMode::Contains).matches("Notepad.exe"));
         // A star is a star where the mode is not `glob`.
         assert!(!mode("*", MatchMode::Equals).matches("notepad.exe"));
         assert!(mode("*", MatchMode::Glob).matches("notepad.exe"));
