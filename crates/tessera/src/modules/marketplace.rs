@@ -651,7 +651,7 @@ impl Marketplace {
             .flex()
             .flex_col()
             .gap(theme.spacing.small)
-            .rounded(theme.shape.large)
+            .rounded(theme.card_radius())
             .bg(theme.colors.surface_container_highest)
             .child(header)
             .children(widgets);
@@ -1037,7 +1037,7 @@ impl Marketplace {
                 img(picture)
                     .w_full()
                     .h(BANNER_HEIGHT)
-                    .rounded(theme.shape.medium)
+                    .rounded(theme.in_card_radius())
                     .object_fit(ObjectFit::Cover)
             });
         let icon = picture.filter(|_| kind == Kind::Extension).map(|picture| {
@@ -1183,7 +1183,7 @@ impl Marketplace {
             .flex()
             .flex_col()
             .gap(theme.spacing.small)
-            .rounded(theme.shape.large)
+            .rounded(theme.card_radius())
             .bg(theme.colors.surface_container_highest)
             .children(banner)
             .child(header)

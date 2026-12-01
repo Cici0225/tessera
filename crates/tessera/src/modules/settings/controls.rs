@@ -962,7 +962,7 @@ impl Settings {
         };
         div()
             .p(theme.spacing.medium)
-            .rounded(theme.shape.large)
+            .rounded(theme.card_radius())
             .bg(theme.colors.surface_container_highest)
             .border_2()
             .border_color(mix(transparent_black(), theme.colors.primary, light))
@@ -2080,7 +2080,7 @@ impl Render for FontPicker {
             .flex()
             .flex_col()
             .gap(theme.spacing.small)
-            .rounded(theme.shape.medium)
+            .rounded(theme.in_card_radius())
             .bg(theme.colors.surface_container)
             .on_key_down(cx.listener(|this, event, _, cx| this.key_down(event, cx)))
             .child(div().flex().child(self.filter.clone()))

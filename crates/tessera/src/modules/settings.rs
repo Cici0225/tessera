@@ -1757,7 +1757,7 @@ impl Settings {
             .flex()
             .flex_col()
             .gap(theme.spacing.tiny)
-            .rounded(theme.shape.medium)
+            .rounded(theme.in_card_radius())
             .border_1()
             .border_color(mix(rest, lit, open))
             .bg(rest)
@@ -1912,7 +1912,7 @@ impl Settings {
             .flex()
             .flex_col()
             .gap(theme.spacing.small)
-            .rounded(theme.shape.medium)
+            .rounded(theme.in_card_radius())
             .bg(theme.colors.surface_container)
             .children(groups);
         Some(div().child(list))
@@ -2698,7 +2698,7 @@ fn card(theme: &Theme, title: impl Into<SharedString>) -> gpui::Div {
         .flex()
         .flex_col()
         .gap(theme.spacing.small + theme.spacing.tiny)
-        .rounded(theme.shape.large)
+        .rounded(theme.card_radius())
         .bg(theme.colors.surface_container_highest)
         .child(heading(theme, title))
 }

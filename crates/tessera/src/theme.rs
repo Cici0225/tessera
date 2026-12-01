@@ -181,6 +181,15 @@ pub struct Shape {
     pub full: Pixels,
 }
 
+impl Shape {
+    /// The radius of a corner that lies `inset` inside a corner of radius
+    /// `outer`, so that the two curves stay the same distance apart; no
+    /// less than `small`, so that a deep surface does not go square.
+    pub fn within(&self, outer: Pixels, inset: Pixels) -> Pixels {
+        (outer - inset).max(self.small.min(outer))
+    }
+}
+
 /// Distances between and inside components.
 #[derive(Clone, Copy, Debug)]
 pub struct Spacing {
@@ -404,6 +413,18 @@ impl Default for Theme {
 impl Global for Theme {}
 
 impl Theme {
+    /// The corners of a card laid on a floating panel, at the panel's
+    /// padding from its edge, as the cards of the settings are.
+    pub fn card_radius(&self) -> Pixels {
+        self.shape.within(self.shape.large, self.spacing.medium)
+    }
+
+    /// The corners of a surface laid inside a card, at the card's padding
+    /// from its edge.
+    pub fn in_card_radius(&self) -> Pixels {
+        self.shape.within(self.card_radius(), self.spacing.medium)
+    }
+
     /// `fill` as the field behind a widget of a bar has it: itself, or
     /// nothing where the bars are flat.
     pub fn on_bar(&self, fill: Hsla) -> Hsla {
@@ -1199,6 +1220,18 @@ pub(crate) fn parse_rgb(text: &str) -> anyhow::Result<[u8; 3]> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_nested_corner_follows_the_one_around_it() {
+        let shape = Theme::default().shape;
+        assert_eq!(shape.within(px(28.), px(16.)), px(12.));
+        assert_eq!(shape.within(px(12.), px(16.)), shape.small);
+        let square = Shape {
+            small: px(0.),
+            ..shape
+        };
+        assert_eq!(square.within(px(0.), px(16.)), px(0.));
+    }
 
     #[test]
     fn colors_parse_as_six_hex_digits() {
