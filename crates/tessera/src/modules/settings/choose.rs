@@ -236,13 +236,17 @@ impl Settings {
             .border_1()
             .border_color(theme.colors.outline)
             .children(rows);
+        // The name stands beside the first row, as the label of the line does.
         div()
             .flex_none()
             .flex()
-            .items_center()
+            .items_start()
             .gap(theme.spacing.small)
             .children(chosen.map(|name| {
                 div()
+                    .min_h(CHIP_HEIGHT)
+                    .flex()
+                    .items_center()
                     .text_color(theme.colors.on_surface_variant)
                     .child(name)
             }))

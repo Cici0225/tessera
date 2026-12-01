@@ -40,7 +40,7 @@ use crate::theme::WALLPAPER_THEME;
 use crate::theme::{ACCENT_THEME, Theme};
 use crate::tiling::TileLayout;
 use crate::ui::focus::{self, KeyboardStop, Stops};
-use crate::ui::{choice_row, icon, segment, state_layer, switch, text_width};
+use crate::ui::{Pick, choice_row, icon, segment, state_layer, switch, text_width};
 use choose::Offer;
 use controls::{DeclaredState, Deed, Owner, RowKey};
 
@@ -2929,7 +2929,7 @@ impl Render for Settings {
         div()
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
-                if event.keystroke.key == "escape" && this.unfolded.take().is_some() {
+                if Pick::of(event) == Some(Pick::Leave) && this.unfolded.take().is_some() {
                     cx.stop_propagation();
                     cx.notify();
                 } else if focus::tab(event, Some(&this.declared.scroll), window, cx) {
