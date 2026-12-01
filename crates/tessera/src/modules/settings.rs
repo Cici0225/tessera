@@ -93,6 +93,7 @@ const ICON_RESTART: &str = "\u{e72c}";
 const MARKETPLACE_WIDGET: &str = "marketplace";
 const MARKETPLACE_SHOWS: &str = "show";
 const MARKETPLACE_COLUMNS: &str = "columns";
+const MARKETPLACE_SCROLLS: &str = "scrolls";
 
 /// In how many columns the marketplace of the settings stands.
 const MARKET_COLUMNS: i64 = 2;
@@ -1258,6 +1259,8 @@ impl Settings {
                 toml::Value::Array(shown.collect()),
             );
             options.insert(MARKETPLACE_COLUMNS.to_owned(), MARKET_COLUMNS.into());
+            // The page scrolls the marketplace with the cards above it.
+            options.insert(MARKETPLACE_SCROLLS.to_owned(), false.into());
             let spec = WidgetSpec {
                 widget: MARKETPLACE_WIDGET.to_owned(),
                 popup: None,
@@ -2778,15 +2781,10 @@ impl Render for Settings {
                         .children(columns),
                 );
             }
-            // The marketplace scrolls by itself in the room that is left.
+            // The marketplace follows the cards, in the one scroll of the
+            // page.
             if let Some(market) = self.markets.get(&self.section).cloned() {
-                page = page.child(
-                    arriving(count - 1, count, market.into_any_element())
-                        .flex_1()
-                        .min_h(px(0.))
-                        .flex()
-                        .flex_col(),
-                );
+                page = page.child(arriving(count - 1, count, market.into_any_element()));
             }
         }
         if self._focus_lost.is_none() {
