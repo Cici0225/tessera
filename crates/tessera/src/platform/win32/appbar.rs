@@ -256,16 +256,17 @@ fn display_of(rect: ScreenRect, monitors: &[Monitor]) -> Option<usize> {
         width.max(0) * height.max(0)
     };
     let distance = |frame: ScreenRect| {
+        // Wide enough that the farthest rectangles are told apart.
         let (x, y) = (
-            i64::from(rect.left) + i64::from(rect.right),
-            i64::from(rect.top) + i64::from(rect.bottom),
+            i128::from(rect.left) + i128::from(rect.right),
+            i128::from(rect.top) + i128::from(rect.bottom),
         );
         let (cx, cy) = (
-            i64::from(frame.left) + i64::from(frame.right),
-            i64::from(frame.top) + i64::from(frame.bottom),
+            i128::from(frame.left) + i128::from(frame.right),
+            i128::from(frame.top) + i128::from(frame.bottom),
         );
         let (dx, dy) = (x - cx, y - cy);
-        dx.saturating_mul(dx).saturating_add(dy.saturating_mul(dy))
+        dx * dx + dy * dy
     };
     let best = monitors
         .iter()
