@@ -916,7 +916,10 @@ fn recorded_entries(list: &[u8]) -> Vec<Recorded> {
                 used: u64_at(entry, 100)?,
                 path,
             };
-            Some((recorded, fixed + units * 2 + trailer))
+            // An entry cut short, its trailer too, is not read.
+            let length = fixed + units * 2 + trailer;
+            entry.get(..length)?;
+            Some((recorded, length))
         })();
         let Some((recorded, length)) = read else {
             break;
