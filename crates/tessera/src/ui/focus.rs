@@ -152,9 +152,97 @@ impl<K: Eq + Hash> Stops<K> {
 
 #[cfg(test)]
 mod tests {
-    use gpui::{point, px, size};
+    use gpui::{
+        Context, IntoElement, KeyUpEvent, Keystroke, Render, StatefulInteractiveElement,
+        Subscription, TestAppContext, VisualTestContext, div, point, px, size,
+    };
 
     use super::*;
+
+    /// A row of controls, each of which goes away once it is pressed, as
+    /// a chip of a list that closes on a pick does.
+    struct Row {
+        focus: FocusHandle,
+        stops: Stops<usize>,
+        shown: Vec<usize>,
+        pressed: Vec<usize>,
+        _lost: Subscription,
+    }
+
+    impl Render for Row {
+        fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            let mut row =
+                div()
+                    .track_focus(&self.focus)
+                    .on_key_down(cx.listener(|_, event, window, cx| {
+                        if tab(event, None, window, cx) {
+                            cx.stop_propagation();
+                        }
+                    }));
+            for at in self.shown.clone() {
+                let stop = self.stops.of(at, cx);
+                let control = div()
+                    .id(at)
+                    .size(px(20.))
+                    .keyboard_stop(&stop, window, cx)
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.pressed.push(at);
+                        this.shown.retain(|shown| *shown != at);
+                        cx.notify();
+                    }));
+                row = row.child(control);
+            }
+            row
+        }
+    }
+
+    #[gpui::test]
+    fn tab_goes_round_the_controls_and_survives_one_going_away(cx: &mut TestAppContext) {
+        cx.update(|cx| cx.set_global(Theme::default()));
+        let (row, cx) = cx.add_window_view(|window, cx| {
+            let focus = cx.focus_handle();
+            window.focus(&focus);
+            let lost = cx.on_focus_lost(window, |this: &mut Row, window, _| {
+                window.focus(&this.focus)
+            });
+            Row {
+                focus,
+                stops: Stops::default(),
+                shown: vec![0, 1, 2],
+                pressed: Vec::new(),
+                _lost: lost,
+            }
+        });
+        // Whether the control `at` has the focus and the ring.
+        let on = |cx: &mut VisualTestContext, at: usize| {
+            cx.update(|window, cx| {
+                let stop = row.update(cx, |row, cx| row.stops.of(at, cx));
+                let ringed = cx.global::<KeyboardFocus>().ringed.clone();
+                stop.is_focused(window) && ringed.is_some_and(|ringed| ringed == stop)
+            })
+        };
+        cx.simulate_keystrokes("tab");
+        assert!(on(cx, 0));
+        cx.simulate_keystrokes("tab tab");
+        assert!(on(cx, 2));
+        // Round from the last to the first, and back.
+        cx.simulate_keystrokes("tab");
+        assert!(on(cx, 0));
+        cx.simulate_keystrokes("shift-tab");
+        assert!(on(cx, 2));
+        // Enter presses the control as the key comes up.
+        cx.simulate_keystrokes("shift-tab");
+        let keystroke = Keystroke::parse("enter").unwrap();
+        cx.simulate_event(KeyUpEvent { keystroke });
+        let pressed = cx.update(|_, cx| row.read(cx).pressed.clone());
+        assert_eq!(pressed, vec![1]);
+        // The pressed control is gone; Tab still reaches the others.
+        cx.simulate_keystrokes("tab");
+        assert!(on(cx, 0));
+        // A press of the pointer takes the ring away.
+        cx.update(pointer_pressed);
+        assert!(!on(cx, 0));
+    }
 
     fn rect(x: f32, y: f32, width: f32, height: f32) -> Bounds<Pixels> {
         Bounds::new(point(px(x), px(y)), size(px(width), px(height)))
