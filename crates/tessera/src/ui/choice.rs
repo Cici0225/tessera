@@ -152,7 +152,8 @@ impl Chooser {
 }
 
 /// A row of a list of choices: an icon, its label and, at the end, the
-/// letter that takes it, where it has one. The chosen row stands out.
+/// letter that takes it, where it has one. The chosen row stands out. An
+/// empty `glyph` leaves the place of the icon empty.
 pub fn choice_row(
     theme: &Theme,
     glyph: &'static str,
@@ -209,8 +210,11 @@ pub fn choice_row_of(
         .bg(state_layer(theme, ground, state))
         .text_color(theme.colors.on_surface)
         .child(
+            // As wide as a glyph where it has none, so that the labels of
+            // a list stand in line.
             icon(theme, glyph)
                 .flex_none()
+                .min_w(theme.typography.label_size)
                 .text_size(theme.typography.label_size)
                 .text_color(mark),
         )

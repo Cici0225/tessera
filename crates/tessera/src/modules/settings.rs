@@ -7,6 +7,7 @@
 //! The settings that extensions and themes declare are drawn by the
 //! controls of [`controls`].
 
+mod choose;
 mod controls;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -15,8 +16,9 @@ use std::path::{Path, PathBuf};
 
 use gpui::{
     AnyElement, AnyView, AppContext, Context, CursorStyle, Div, FocusHandle, FontWeight,
-    InteractiveElement, IntoElement, ParentElement, Pixels, Render, SharedString, Stateful,
-    StatefulInteractiveElement, Styled, Subscription, Window, div, img, px, transparent_black,
+    InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Pixels, Render, SharedString,
+    Stateful, StatefulInteractiveElement, Styled, Subscription, Window, div, img, px,
+    transparent_black,
 };
 
 use crate::config::edit::{CardLength, ConfigFile, DEEDS, LAYOUTS, Place, Slot};
@@ -38,7 +40,8 @@ use crate::theme::WALLPAPER_THEME;
 use crate::theme::{ACCENT_THEME, Theme};
 use crate::tiling::TileLayout;
 use crate::ui::focus::{self, KeyboardStop, Stops};
-use crate::ui::{icon, state_layer, switch, text_width};
+use crate::ui::{Pick, choice_row, icon, segment, state_layer, switch, text_width};
+use choose::Offer;
 use controls::{DeclaredState, Deed, Owner, RowKey};
 
 /// The directory of the configuration directory that holds theme files.
@@ -46,6 +49,11 @@ const THEMES_DIRECTORY: &str = "themes";
 
 /// The height of a chip.
 const CHIP_HEIGHT: Pixels = px(28.);
+
+/// How far the text of a chip keeps from its sides.
+fn chip_padding(theme: &Theme) -> Pixels {
+    theme.spacing.small + theme.spacing.tiny
+}
 /// The side of a round button in a chip or row, the least a pointer
 /// target is given.
 const SMALL_BUTTON: Pixels = px(24.);
@@ -56,8 +64,6 @@ const CHIP_MARK: Pixels = px(20.);
 /// out from its card.
 const CHIP_TINT: f32 = 0.07;
 
-/// The most a list of widgets to add takes while it opens.
-const ADD_LIST_HEIGHT: Pixels = px(240.);
 /// How tall the list of widgets to add is taken to be while it opens.
 const OFFERS_HEIGHT: Pixels = px(420.);
 /// How much of the color of what is dragged a slot takes while that is
@@ -87,6 +93,8 @@ const ICON_LESS: &str = "\u{e738}";
 const ICON_MORE: &str = "\u{e710}";
 const ICON_QUIT: &str = "\u{e7e8}";
 const ICON_RESTART: &str = "\u{e72c}";
+/// The mark of the answer chosen in a menu.
+const ICON_CHOSEN: &str = "\u{e73e}";
 
 /// The widget that offers what the registries hold, and its option that
 /// says what of it.
@@ -214,8 +222,11 @@ impl Answer {
 /// How a setting is chosen.
 #[derive(Clone, Copy)]
 enum Kind {
-    /// One of a few answers, each with what its chip says.
+    /// One of a few answers, each with what it says.
     Choice(&'static [(&'static str, Answer)]),
+    /// One of the nine places of the screen, read row by row, each with
+    /// its name: chosen on a grid of three by three.
+    Grid(&'static [(&'static str, Answer)]),
     /// A number from `min` to `max` that buttons change by `step`. One
     /// step under `min` the key leaves the file, which `unset` describes;
     /// a step up from there gives `start`.
@@ -297,15 +308,15 @@ const TILING: Shown = Shown::While(|config| config.tiling.enabled);
 
 const STYLES: Kind = Kind::Choice(&[("Wave", Answer::Unset), ("Text", Answer::Text("text"))]);
 
-/// Where a flyout may hang, each with what its chip says; the first is
-/// the place without the key.
+/// Where a flyout may hang, as the places lie on the screen, each with
+/// its name; the place a flyout hangs at by default is without the key.
 const FLYOUT_PLACES: [(&str, Answer); FlyoutPlace::ALL.len()] = {
     let mut places = [("", Answer::Unset); FlyoutPlace::ALL.len()];
     let mut at = 0;
     while at < places.len() {
         let place = FlyoutPlace::ALL[at];
-        let answer = match at {
-            0 => Answer::Unset,
+        let answer = match place {
+            FlyoutPlace::Bottom => Answer::Unset,
             _ => Answer::Text(place.name()),
         };
         places[at] = (place.title(), answer);
@@ -390,7 +401,7 @@ const SETTINGS: &[Setting] = &[
         title: "Where flyouts appear",
         target: Target::Table("flyout", "place"),
         shown: Shown::While(|config| config.flyout.shows_any()),
-        kind: Kind::Choice(&FLYOUT_PLACES),
+        kind: Kind::Grid(&FLYOUT_PLACES),
     },
     Setting {
         section: Section::General,
@@ -704,6 +715,8 @@ enum Control {
     Language(Language),
     /// Gives the setting at this place this one of its answers.
     Set(usize, usize),
+    /// Opens or closes a menu of answers.
+    Menu(Menu),
     /// Takes the number of the setting at this place a step up, or down.
     Step(usize, bool),
     /// Switches the setting at this place.
@@ -743,8 +756,6 @@ enum Control {
     DropKey(usize),
     /// Holds this one of the keys to hold for a combination, or lets it go.
     KeyHeld(usize, usize),
-    /// Opens or closes the list of keys a combination can end with.
-    KeyList(usize),
     /// Ends a combination with the key at this place of the list.
     KeyPick(usize, usize),
     /// Has a combination do this one of the deeds.
@@ -882,20 +893,33 @@ fn answer_title(answer: &str, language: Language) -> SharedString {
 }
 
 /// A line of a card: what is chosen, and the chooser.
-fn line(theme: &Theme, title: &'static str, chooser: AnyElement) -> gpui::Div {
+fn line(theme: &Theme, title: &'static str, chooser: impl IntoElement) -> gpui::Div {
+    let label = div()
+        .text_color(theme.colors.on_surface_variant)
+        .child(title);
+    line_of(theme, label, chooser)
+}
+
+/// A line of a card with `label` made by the caller. The label and the
+/// chooser each stand in a box as high as a chip, so that a label stays
+/// beside the first row of a chooser that takes more.
+fn line_of(theme: &Theme, label: gpui::Div, chooser: impl IntoElement) -> gpui::Div {
+    let first_row = || div().min_h(CHIP_HEIGHT).flex().items_center();
     div()
-        .min_h(CHIP_HEIGHT)
         .flex()
-        .items_center()
+        .items_start()
         .justify_between()
         .gap(theme.spacing.small)
-        .child(
-            div()
-                .flex_none()
-                .text_color(theme.colors.on_surface_variant)
-                .child(title),
-        )
-        .child(chooser)
+        .child(first_row().flex_1().min_w_0().child(label))
+        .child(first_row().flex_none().child(chooser))
+}
+
+/// Where a card stands on the page: across it, or in one of the two
+/// columns the cards of settings share.
+#[derive(Clone, Copy)]
+enum Across {
+    Page,
+    Column,
 }
 
 /// What widgets are added to.
@@ -907,12 +931,42 @@ enum Holder {
     Card(usize),
 }
 
+/// What a menu of answers is of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Menu {
+    /// The setting at this place.
+    Setting(usize),
+    /// The deed of the key combination at this place.
+    Deed(usize),
+    /// What that deed is done with.
+    Answer(usize),
+    /// The key the combination at this place ends with.
+    Key(usize),
+    /// When the surface at this place hides.
+    Hiding(usize),
+    /// The corner the card of the desktop at this place stands at.
+    Corner(usize),
+    /// The displays that card is shown on.
+    Displays(usize),
+}
+
 /// How a control looks.
 enum Face {
     /// A small round button with a character of the icon font.
     Glyph(&'static str),
     /// A chip with a text, tinted while `selected`.
     Chip { text: SharedString, selected: bool },
+    /// An answer of a segmented button, `first` or `last` of its row.
+    Segment {
+        text: SharedString,
+        chosen: bool,
+        first: bool,
+        last: bool,
+    },
+    /// An answer in a menu.
+    Item { text: SharedString, chosen: bool },
+    /// A place of the grid that chooses a place of the screen.
+    Cell { chosen: bool },
 }
 
 /// What the widgets of Tessera are called, by the names a layout has for
@@ -1005,7 +1059,7 @@ impl Render for Lifted {
         let theme = *cx.global::<Theme>();
         div()
             .h(CHIP_HEIGHT)
-            .px(theme.spacing.small + theme.spacing.tiny)
+            .px(chip_padding(&theme))
             .flex()
             .items_center()
             .rounded(theme.shape.full)
@@ -1135,11 +1189,8 @@ pub struct Settings {
     add_list: Spring,
     /// The popups a key combination can open.
     popups: Vec<String>,
-    /// The key combination whose list of keys is open, kept while it
-    /// closes.
-    picking: Option<usize>,
-    /// 1 while that list is open, 0 while it is closed.
-    key_list: Spring,
+    /// The control whose menu, or list of fonts, is open.
+    unfolded: Option<Control>,
     interactions: HashMap<Control, Interaction>,
     /// What has the keyboard when no control has it, so that Tab reaches
     /// the controls: when the settings are first shown in a window where
@@ -1186,8 +1237,7 @@ impl Settings {
             adding: None,
             add_list: Spring::new(motion.spatial_fast, 0.),
             popups: Vec::new(),
-            picking: None,
-            key_list: Spring::new(motion.spatial_fast, 0.),
+            unfolded: None,
             interactions: HashMap::new(),
             focus: cx.focus_handle(),
             _focus_lost: None,
@@ -1341,6 +1391,11 @@ impl Settings {
     }
 
     fn act(&mut self, control: &Control, cx: &mut Context<Self>) {
+        // An answer taken from a menu closes it; its opener closes it too,
+        // below.
+        if self.unfolded.as_ref().is_some_and(|open| open != control) {
+            self.unfolded = None;
+        }
         if self.act_declared(control, cx) {
             return;
         }
@@ -1371,12 +1426,13 @@ impl Settings {
                 let Some(setting) = SETTINGS.get(index) else {
                     return;
                 };
-                if let Kind::Choice(answers) = setting.kind
+                if let Kind::Choice(answers) | Kind::Grid(answers) = setting.kind
                     && let Some(&(_, answer)) = answers.get(choice)
                 {
                     self.put(setting.target, answer, cx);
                 }
             }
+            Control::Menu(_) => self.unfold(control, cx),
             Control::Step(index, up) => {
                 let Some(setting) = SETTINGS.get(index) else {
                     return;
@@ -1493,11 +1549,7 @@ impl Settings {
                     self.change(cx, |file| file.add_hotkey(&press));
                 }
             }
-            Control::DropKey(key) => {
-                // The combinations after it are counted anew.
-                self.picking = None;
-                self.change(cx, |file| file.remove_hotkey(key));
-            }
+            Control::DropKey(key) => self.change(cx, |file| file.remove_hotkey(key)),
             Control::KeyHeld(key, which) => {
                 let mut press = self.press(key);
                 let Some(held) = press.held_mut(which) else {
@@ -1509,26 +1561,12 @@ impl Settings {
                     self.change(cx, |file| file.set_hotkey_press(key, &press));
                 }
             }
-            Control::KeyList(key) => {
-                let open = self.key_list.target() > 0.;
-                if open && self.picking == Some(key) {
-                    self.key_list.animate_to(0.);
-                } else {
-                    if self.picking != Some(key) {
-                        self.key_list.jump_to(0.);
-                    }
-                    self.picking = Some(key);
-                    self.key_list.animate_to(1.);
-                }
-                cx.notify();
-            }
             Control::KeyPick(key, at) => {
                 let mut press = self.press(key);
                 let Some(name) = KEYS.get(at) else {
                     return;
                 };
                 press.key = (*name).to_owned();
-                self.key_list.animate_to(0.);
                 if let Some(press) = press.written() {
                     self.change(cx, |file| file.set_hotkey_press(key, &press));
                 }
@@ -1593,15 +1631,16 @@ impl Settings {
             .entry(control.clone())
             .or_insert_with(|| Interaction::new(&theme.motion))
             .state(window);
-        let button = div()
-            .id(SharedString::from(format!("{control:?}")))
-            .flex_none()
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(theme.shape.full);
+        let round = || {
+            div()
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(theme.shape.full)
+        };
         let button = match face {
-            Face::Glyph(glyph) => button
+            Face::Glyph(glyph) => round()
                 .size(SMALL_BUTTON)
                 .bg(state_layer(&theme, theme.colors.surface_container, state))
                 .text_color(theme.colors.on_surface_variant)
@@ -1612,15 +1651,31 @@ impl Settings {
                 } else {
                     (theme.colors.surface_container, theme.colors.on_surface)
                 };
-                button
+                round()
                     .h(CHIP_HEIGHT)
-                    .px(theme.spacing.small + theme.spacing.tiny)
+                    .px(chip_padding(&theme))
                     .bg(state_layer(&theme, base, state))
                     .text_color(color)
                     .child(text)
             }
+            Face::Segment {
+                text,
+                chosen,
+                first,
+                last,
+            } => segment(&theme, text, chosen, first, last, state).h(CHIP_HEIGHT),
+            Face::Item { text, chosen } => {
+                let mark = if chosen { ICON_CHOSEN } else { "" };
+                choice_row(&theme, mark, text, None, chosen, state)
+            }
+            Face::Cell { chosen } => choose::cell(&theme, chosen).bg(state_layer(
+                &theme,
+                theme.colors.surface_container_highest,
+                state,
+            )),
         };
         let action = control.clone();
+        let button = button.id(SharedString::from(format!("{control:?}")));
         let button = { button.keyboard_stop(&self.stops.of(control.clone(), cx), window, cx) }
             .on_click(cx.listener(move |this, _, _, cx| this.act(&action, cx)));
         Interaction::track(button, cx, move |this: &mut Self| {
@@ -1650,7 +1705,7 @@ impl Settings {
         div()
             .flex_none()
             .h(CHIP_HEIGHT)
-            .pl(theme.spacing.small + theme.spacing.tiny)
+            .pl(chip_padding(&theme))
             .pr(theme.spacing.tiny)
             .flex()
             .items_center()
@@ -1711,7 +1766,7 @@ impl Settings {
             .id(SharedString::from(format!("{grab:?}")))
             .flex_none()
             .h(CHIP_HEIGHT)
-            .pl(theme.spacing.small + theme.spacing.tiny)
+            .pl(chip_padding(&theme))
             .pr(theme.spacing.tiny)
             .flex()
             .items_center()
@@ -1852,18 +1907,20 @@ impl Settings {
             let list = self.offers(Holder::Slot(index, slot), window, cx);
             offers = offers.or(list);
         }
-        let mut hiding = Vec::new();
-        for (label, hide) in [
+        let hidings = [
             ("Always shown", Hiding::Never),
             ("Hides by itself", Hiding::Pointer),
             ("Hides under windows", Hiding::Overlap),
-        ] {
-            let face = Face::Chip {
-                text: language.say(label).into(),
-                selected: surface.hide == hide,
-            };
-            hiding.push(self.control(Control::SurfaceHide(index, hide), face, window, cx));
-        }
+        ]
+        .map(|(label, hide)| Offer {
+            text: language.say(label).into(),
+            control: Control::SurfaceHide(index, hide),
+            chosen: surface.hide == hide,
+        });
+        let title = language.say("Hiding");
+        let room = self.room_beside(title, Across::Page, &theme, window);
+        let menu = Control::Menu(Menu::Hiding(index));
+        let hiding = self.one_of(menu, hidings.into(), room, window, cx);
         card(&theme, surface_title(surface, language))
             .child(
                 div()
@@ -1873,22 +1930,7 @@ impl Settings {
                     .children(zones),
             )
             .children(offers)
-            .child(
-                div()
-                    .flex()
-                    .items_start()
-                    .gap(theme.spacing.small)
-                    .child(
-                        div()
-                            .flex_none()
-                            .h(CHIP_HEIGHT)
-                            .flex()
-                            .items_center()
-                            .text_color(theme.colors.on_surface_variant)
-                            .child(language.say("Hiding")),
-                    )
-                    .child(wrap(&theme).flex_1().children(hiding)),
-            )
+            .child(line(&theme, title, hiding))
             .into_any_element()
     }
 
@@ -2008,33 +2050,33 @@ impl Settings {
         let title = format!("{} {}", language.say("Card"), index + 1);
         let mut section = card(&theme, title);
 
-        let mut corners = Vec::new();
-        for (at, corner) in Corner::ALL.into_iter().enumerate() {
-            let face = Face::Chip {
+        let offers = { Corner::ALL.into_iter().enumerate() }
+            .map(|(at, corner)| Offer {
                 text: language.say(corner.label()).into(),
-                selected: config.corner == corner,
-            };
-            corners.push(self.control(Control::CardCorner(index, at), face, window, cx));
-        }
-        let corners = wrap(&theme).justify_end().children(corners);
-        section = section.child(line("Place", corners.into_any_element()));
+                control: Control::CardCorner(index, at),
+                chosen: config.corner == corner,
+            })
+            .collect();
+        let room = self.room_beside(language.say("Place"), Across::Page, &theme, window);
+        let corners = self.one_of(Control::Menu(Menu::Corner(index)), offers, room, window, cx);
+        section = section.child(line("Place", corners));
 
-        let mut displays = Vec::new();
-        for (label, primary) in [("All displays", false), ("Primary display", true)] {
-            let face = Face::Chip {
+        let offers =
+            [("All displays", false), ("Primary display", true)].map(|(label, primary)| Offer {
                 text: language.say(label).into(),
+                control: Control::CardDisplays(index, primary),
                 // Others and chosen displays are neither of these.
-                selected: config.displays
+                chosen: config.displays
                     == if primary {
                         Displays::Primary
                     } else {
                         Displays::All
                     },
-            };
-            displays.push(self.control(Control::CardDisplays(index, primary), face, window, cx));
-        }
-        let displays = wrap(&theme).justify_end().children(displays);
-        section = section.child(line("Displays", displays.into_any_element()));
+            });
+        let room = self.room_beside(language.say("Displays"), Across::Page, &theme, window);
+        let menu = Control::Menu(Menu::Displays(index));
+        let displays = self.one_of(menu, offers.into(), room, window, cx);
+        section = section.child(line("Displays", displays));
 
         for length in CardLength::ALL {
             let now = match length {
@@ -2141,37 +2183,6 @@ impl Settings {
             .into_any_element()
     }
 
-    /// The list of keys the combination at `index` can end with, while it
-    /// is open there.
-    fn key_offers(
-        &mut self,
-        index: usize,
-        now: Option<&str>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Option<gpui::Div> {
-        let theme = *cx.global::<Theme>();
-        let key_list = self.key_list.value(window);
-        if self.picking != Some(index) || key_list <= 0. {
-            return None;
-        }
-        let mut offers = Vec::new();
-        for (at, key) in KEYS.iter().copied().enumerate() {
-            let face = Face::Chip {
-                text: key_label(key).into(),
-                selected: now == Some(key),
-            };
-            offers.push(self.control(Control::KeyPick(index, at), face, window, cx));
-        }
-        Some(
-            div()
-                .max_h(ADD_LIST_HEIGHT * key_list)
-                .opacity(key_list.clamp(0., 1.))
-                .overflow_hidden()
-                .child(wrap(&theme).children(offers)),
-        )
-    }
-
     /// A key combination: the keys held, the key pressed, and what it does.
     fn key_card(
         &mut self,
@@ -2198,56 +2209,67 @@ impl Settings {
             held.push(self.control(Control::KeyHeld(index, which), face, window, cx));
         }
         let held = wrap(&theme).justify_end().children(held);
-        section = section.child(line(&theme, language.say("Held"), held.into_any_element()));
+        section = section.child(line(&theme, language.say("Held"), held));
 
         let now = press.as_ref().map(|press| press.key.as_str());
-        let face = Face::Chip {
-            text: now.map_or_else(|| "?".to_owned(), key_label).into(),
-            selected: self.picking == Some(index) && self.key_list.target() > 0.,
-        };
-        let pick = self.control(Control::KeyList(index), face, window, cx);
-        section = section
-            .child(line(&theme, language.say("Key"), pick))
-            .children(self.key_offers(index, now, window, cx));
+        let offers = { KEYS.iter().copied().enumerate() }
+            .map(|(at, key)| Offer {
+                text: key_label(key).into(),
+                control: Control::KeyPick(index, at),
+                chosen: now == Some(key),
+            })
+            .collect();
+        let room = self.room_beside(language.say("Key"), Across::Page, &theme, window);
+        let pick = self.one_of(Control::Menu(Menu::Key(index)), offers, room, window, cx);
+        section = section.child(line(&theme, language.say("Key"), pick));
 
         let deed = deed_of(key);
         let kind = deed.as_ref().map(|(kind, _)| *kind);
-        let mut kinds = Vec::new();
-        for (at, title) in DEED_TITLES.into_iter().enumerate() {
-            // A program and an action are shown where the file has one and
-            // not offered.
-            if (at == DEED_RUN || at == DEED_ACTION) && kind != Some(at) {
-                continue;
-            }
-            let face = Face::Chip {
+        // A program and an action are shown where the file has one and not
+        // offered.
+        let offers: Vec<Offer> = { DEED_TITLES.into_iter().enumerate() }
+            .filter(|&(at, _)| (at != DEED_RUN && at != DEED_ACTION) || kind == Some(at))
+            .map(|(at, title)| Offer {
                 text: language.say(title).into(),
-                selected: kind == Some(at),
-            };
-            kinds.push(self.control(Control::KeyDeed(index, at), face, window, cx));
-        }
-        let kinds = wrap(&theme).justify_end().children(kinds);
-        section = section.child(line(&theme, language.say("Does"), kinds.into_any_element()));
-
-        if let Some((kind, value)) = deed {
-            if kind == DEED_RUN || kind == DEED_ACTION {
-                let by_hand = match kind {
-                    DEED_RUN => "The program is written in the file by hand.",
-                    _ => "The action is written in the file by hand.",
-                };
-                section = section
-                    .child(div().child(SharedString::new(value)))
-                    .child(note(&theme, language.say(by_hand)));
-            } else {
-                let mut answers = Vec::new();
-                for (at, answer) in self.answers(kind).into_iter().enumerate() {
-                    let face = Face::Chip {
+                control: Control::KeyDeed(index, at),
+                chosen: kind == Some(at),
+            })
+            .collect();
+        let room = self.room_beside(language.say("Does"), Across::Page, &theme, window);
+        // What the deed is done with has the room the deed leaves.
+        let deed_width = self.opener_width(&choose::shown(&offers), &theme, window);
+        let room_with = room - deed_width - theme.spacing.tiny;
+        let deeds = self.one_of(Control::Menu(Menu::Deed(index)), offers, room, window, cx);
+        let by_hand = deed
+            .as_ref()
+            .filter(|(kind, _)| *kind == DEED_RUN || *kind == DEED_ACTION);
+        // What the deed is done with stands beside it.
+        let with = deed
+            .as_ref()
+            .filter(|_| by_hand.is_none())
+            .map(|(kind, value)| {
+                let offers = { self.answers(*kind).into_iter().enumerate() }
+                    .map(|(at, answer)| Offer {
                         text: answer_title(&answer, language),
-                        selected: answer == value,
-                    };
-                    answers.push(self.control(Control::KeyValue(index, at), face, window, cx));
-                }
-                section = section.child(wrap(&theme).justify_end().children(answers));
-            }
+                        control: Control::KeyValue(index, at),
+                        chosen: answer == *value,
+                    })
+                    .collect();
+                let menu = Control::Menu(Menu::Answer(index));
+                self.one_of(menu, offers, room_with, window, cx)
+            });
+        let does = { div().flex().items_center().gap(theme.spacing.tiny) }
+            .child(deeds)
+            .children(with);
+        section = section.child(line(&theme, language.say("Does"), does));
+        if let Some((kind, value)) = by_hand {
+            let by_hand = match *kind {
+                DEED_RUN => "The program is written in the file by hand.",
+                _ => "The action is written in the file by hand.",
+            };
+            section = section
+                .child(div().child(SharedString::new(value.clone())))
+                .child(note(&theme, language.say(by_hand)));
         }
 
         let face = Face::Chip {
@@ -2408,27 +2430,60 @@ impl Settings {
         (3, card.into_any_element())
     }
 
+    /// How wide what stands beside `label` on a line of a card standing
+    /// `across` the page may be. The page is as wide as it was laid out
+    /// last; before that, it is taken to fill the window beside the rail.
+    fn room_beside(
+        &self,
+        label: impl Into<SharedString>,
+        across: Across,
+        theme: &Theme,
+        window: &Window,
+    ) -> Pixels {
+        let laid = self.declared.scroll.bounds().size.width;
+        let page = if laid > px(0.) {
+            laid
+        } else {
+            window.viewport_size().width - RAIL_WIDTH - theme.spacing.medium * 3.
+        };
+        let card = match across {
+            Across::Page => page,
+            Across::Column => (page - theme.spacing.medium) / 2.,
+        };
+        let typography = theme.typography;
+        let label = text_width(
+            &label.into(),
+            typography.family,
+            typography.label_size,
+            window,
+        );
+        card - theme.spacing.medium * 2. - label - theme.spacing.small
+    }
+
     /// What chooses the setting at `index`.
     fn chooser(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let theme = *cx.global::<Theme>();
         let language = Language::of(cx);
         let setting = &SETTINGS[index];
         let current = self.current(setting.target).cloned();
+        // Each answer of a choice, as the setting at `index` takes it.
+        let offers = |answers: &'static [(&'static str, Answer)]| -> Vec<Offer> {
+            { answers.iter().enumerate() }
+                .map(|(choice, &(label, answer))| Offer {
+                    text: language.say(label).into(),
+                    control: Control::Set(index, choice),
+                    chosen: answer.is(current.as_ref()),
+                })
+                .collect()
+        };
         match setting.kind {
             Kind::Choice(answers) => {
-                let mut chips = Vec::new();
-                for (choice, &(label, answer)) in answers.iter().enumerate() {
-                    let face = Face::Chip {
-                        text: language.say(label).into(),
-                        selected: answer.is(current.as_ref()),
-                    };
-                    chips.push(self.control(Control::Set(index, choice), face, window, cx));
-                }
-                wrap(&theme)
-                    .justify_end()
-                    .children(chips)
-                    .into_any_element()
+                let menu = Control::Menu(Menu::Setting(index));
+                let room =
+                    self.room_beside(language.say(setting.title), Across::Column, &theme, window);
+                self.one_of(menu, offers(answers), room, window, cx)
             }
+            Kind::Grid(answers) => self.place_grid(offers(answers), window, cx),
             Kind::Count {
                 min, max, unset, ..
             } => {
@@ -2523,29 +2578,16 @@ impl Settings {
                 None
             } else {
                 let chooser = self.chooser(index, window, cx);
-                Some(
-                    div()
-                        .min_h(CHIP_HEIGHT)
-                        .flex()
-                        .items_center()
-                        .justify_between()
-                        .gap(theme.spacing.small)
-                        .child(
-                            div()
-                                .flex_none()
-                                .text_color(theme.colors.on_surface_variant)
-                                .child(language.say(setting.title)),
-                        )
-                        .child(chooser),
-                )
+                Some(line(&theme, language.say(setting.title), chooser))
             };
             let Some((_, weight, card)) = cards.pop() else {
                 continue;
             };
             // A hidden setting weighs as a shown one, so that switching what
             // it depends on leaves the cards in their columns.
-            let wide = matches!(setting.kind, Kind::Choice(answers) if answers.len() > 3);
-            let weight = weight + usize::from(line.is_some() || hidden) + usize::from(wide);
+            let tall = matches!(setting.kind, Kind::Grid(_));
+            let weight =
+                weight + usize::from(line.is_some() || hidden) + GRID_LINES * usize::from(tall);
             cards.push((setting.card, weight, card.children(line)));
         }
         let cards = cards.into_iter();
@@ -2750,6 +2792,9 @@ impl Settings {
 /// is taken to need.
 const STARTUP_LINES: usize = 12;
 
+/// How many lines more than one a grid of places takes.
+const GRID_LINES: usize = 2;
+
 /// How wide the value of a stepper is: as wide as the widest of `shows`,
 /// what it can show, and no narrower than `least`, so that its buttons
 /// stay where they are as it counts.
@@ -2865,8 +2910,11 @@ impl Render for Settings {
         }
         div()
             .track_focus(&self.focus)
-            .on_key_down(cx.listener(|this, event, window, cx| {
-                if focus::tab(event, Some(&this.declared.scroll), window, cx) {
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                if Pick::of(event) == Some(Pick::Leave) && this.unfolded.take().is_some() {
+                    cx.stop_propagation();
+                    cx.notify();
+                } else if focus::tab(event, Some(&this.declared.scroll), window, cx) {
                     cx.stop_propagation();
                 }
             }))
