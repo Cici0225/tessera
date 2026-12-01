@@ -813,16 +813,12 @@ const RUSSIAN: &[(&str, &str)] = &[
         "Ни одна программа не запускается вместе с Windows.",
     ),
     (
-        "Tessera starts the programs that are on when you sign in.",
-        "Tessera запускает включённые программы при входе в систему.",
-    ),
-    (
         "Tessera starts none of them, as [startup] says run = false.",
         "Tessera не запускает ни одну из них: в [startup] указано run = false.",
     ),
     (
-        "Explorer starts these programs when you sign in; Tessera starts them only as the shell.",
-        "Эти программы при входе в систему запускает Проводник; Tessera запускает их, только когда она — оболочка.",
+        "Explorer starts them while it is the shell.",
+        "Их запускает Проводник, пока он — оболочка.",
     ),
     // The file manager: tabs, panes, places, views, search and renaming.
     ("Open in new tab", "Открыть в новой вкладке"),
@@ -1418,14 +1414,12 @@ const RUSSIAN: &[(&str, &str)] = &[
     ("Accent color", "Акцентный цвет"),
     ("Accent variant", "Вариант акцента"),
     ("Add a layer", "Добавить слой"),
-    ("Affects:", "Влияет на:"),
     ("As Windows", "Как в Windows"),
     ("Bar", "Панель"),
     ("Browse", "Обзор"),
     ("Comfortable", "Просторно"),
     ("Compact", "Компактно"),
     ("Corner roundness", "Скругление углов"),
-    ("Corners", "Углы"),
     ("Dark", "Тёмная"),
     ("Density", "Плотность"),
     (
@@ -1444,15 +1438,9 @@ const RUSSIAN: &[(&str, &str)] = &[
     ("Launcher", "Запуск приложений"),
     ("Layers", "Слои"),
     ("Light", "Светлая"),
-    ("Meters", "Индикаторы"),
-    ("Motion", "Движение"),
     (
         "Multiplies the height of the dock, its buttons and their icons.",
         "Умножает высоту панели задач, её кнопок и их значков.",
-    ),
-    (
-        "Multiplies the radii of the corners; fully round ones stay round.",
-        "Умножает радиусы углов; полностью круглые остаются круглыми.",
     ),
     ("No extension is installed.", "Расширения не установлены."),
     (
@@ -1462,12 +1450,10 @@ const RUSSIAN: &[(&str, &str)] = &[
     ("Other", "Другое"),
     ("Reset all", "Сбросить всё"),
     ("Scheme", "Схема"),
-    ("Sliders", "Ползунки"),
     (
         "Some settings are declared wrongly and are left out:",
         "Некоторые настройки объявлены неверно и пропущены:",
     ),
-    ("Spacing", "Отступы"),
     (
         "The installed fonts are being read.",
         "Читаются установленные шрифты.",

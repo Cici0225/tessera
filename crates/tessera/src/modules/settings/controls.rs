@@ -35,9 +35,7 @@ use crate::options::{Kind, OptionDecl, OptionSet, PathPick, is_color, text_of};
 use crate::platform::font_families;
 use crate::popup::Popups;
 use crate::shell::Shell;
-use crate::theme::{
-    ACCENT_THEME, BUILTIN_THEME, Theme, WALLPAPER_THEME, affected_groups, declared_settings,
-};
+use crate::theme::{ACCENT_THEME, BUILTIN_THEME, Theme, WALLPAPER_THEME, declared_settings};
 use crate::ui::focus::{KeyboardStop, Stops};
 use crate::ui::{InstantStates, Slider, icon, switch};
 
@@ -681,13 +679,6 @@ impl Settings {
         let mut cards = Vec::new();
         for extension in &extensions {
             let owner = Owner::Extension(extension.id.clone());
-            let affects = |decl: &OptionDecl| {
-                let names = extension.affected(&decl.key);
-                let names = names
-                    .into_iter()
-                    .map(|name| format!("{}.{name}", extension.id));
-                names.collect::<Vec<_>>()
-            };
             // An extension without settings or keys has nothing to show.
             if extension.settings.is_empty() && extension.shortcuts.is_empty() {
                 continue;
@@ -701,7 +692,6 @@ impl Settings {
                 &[],
                 None,
                 shortcuts_of(extension, &theme, language),
-                &affects,
                 config,
                 window,
                 cx,
@@ -745,12 +735,6 @@ impl Settings {
                 WALLPAPER_THEME => language.say("Wallpaper colors").to_owned(),
                 other => other.to_owned(),
             };
-            let affects = |decl: &OptionDecl| {
-                let groups = affected_groups(decl).into_iter();
-                groups
-                    .map(|group| language.say(group).to_owned())
-                    .collect::<Vec<_>>()
-            };
             let lacking = set.is_empty().then_some("This theme declares no settings.");
             let owner = Owner::Theme(name.clone());
             cards.push(self.declared_card(
@@ -760,7 +744,6 @@ impl Settings {
                 problems,
                 lacking,
                 None,
-                &affects,
                 config,
                 window,
                 cx,
@@ -863,8 +846,7 @@ impl Settings {
     }
 
     /// A card of the settings `set` declares for `owner`: each row with
-    /// its control, what it affects as `affects` names it, and Reset where
-    /// the file sets it; Reset all over them. `remark` is said under the
+    /// its control, and Reset where the file sets it; Reset all over them. `remark` is said under the
     /// settings, such as that there is nothing to set, and `problems` are
     /// the declarations left out.
     #[allow(clippy::too_many_arguments, reason = "the parts of one card")]
@@ -876,7 +858,6 @@ impl Settings {
         problems: &[String],
         remark: Option<&'static str>,
         footer: Option<AnyElement>,
-        affects: &dyn Fn(&OptionDecl) -> Vec<String>,
         config: &Config,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -925,7 +906,6 @@ impl Settings {
                 decl,
                 written.get(&decl.key),
                 resolved.get(&decl.key),
-                affects(decl),
                 window,
                 cx,
             );
@@ -959,15 +939,13 @@ impl Settings {
     }
 
     /// One declared setting: its label, Reset where the file sets it, its
-    /// control, what it does and what it affects.
-    #[allow(clippy::too_many_arguments, reason = "the parts of one row")]
+    /// control, and what it does.
     fn declared_row(
         &mut self,
         row: &RowKey,
         decl: &OptionDecl,
         written: Option<&toml::Value>,
         resolved: Option<&toml::Value>,
-        affected: Vec<String>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -986,17 +964,12 @@ impl Settings {
         let small = theme.typography.label_medium();
         let description = { decl.description.as_ref() }
             .map(|description| note(&theme, description.text(language)).text_size(small));
-        let affects = (!affected.is_empty()).then(|| {
-            let said = format!("{} {}", language.say("Affects:"), affected.join(", "));
-            note(&theme, said).text_size(small)
-        });
         div()
             .flex()
             .flex_col()
             .gap(theme.spacing.tiny)
             .child(line)
             .children(description)
-            .children(affects)
             .children(below)
             .into_any_element()
     }
