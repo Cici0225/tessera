@@ -48,8 +48,8 @@ const TEXT_READ: usize = 64 * 1024;
 /// made smaller as they are read.
 const PICTURE_SIDE: u32 = 1600;
 
-/// How tall a line of text is drawn.
-const LINE_HEIGHT: f32 = 18.;
+/// How tall a line of text is drawn, for the size of its letters.
+const LINE_SHARE: f32 = 1.5;
 
 /// The font text is drawn in, which every Windows has.
 const MONOSPACE: &str = "Consolas";
@@ -370,6 +370,7 @@ impl PreviewPane {
     fn render_text(&self, lines: Arc<Vec<SharedString>>, theme: &Theme) -> AnyElement {
         let count = lines.len();
         let color = theme.colors.on_surface;
+        let size = theme.typography.label_medium();
         uniform_list(
             "files-preview-text",
             count,
@@ -377,7 +378,7 @@ impl PreviewPane {
                 range
                     .map(|index| {
                         div()
-                            .h(px(LINE_HEIGHT))
+                            .h(size * LINE_SHARE)
                             .whitespace_nowrap()
                             .text_color(color)
                             .child(lines[index].clone())
@@ -387,7 +388,7 @@ impl PreviewPane {
         )
         .size_full()
         .font_family(MONOSPACE)
-        .text_size(theme.typography.label_medium())
+        .text_size(size)
         .into_any_element()
     }
 }
