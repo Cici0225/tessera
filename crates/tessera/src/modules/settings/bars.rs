@@ -11,7 +11,7 @@ use gpui::{AnyElement, Context, IntoElement, ParentElement, Styled, Window, div}
 use super::choose::Offer;
 use super::{Across, Control, Face, Holder, Menu, Settings, card, ground, held, line, note, wrap};
 use crate::bar_options::{
-    BarOption, NEW_THICKNESS, bar_change, bar_options, edge_label, unused_edges,
+    BarOption, BarSetting, NEW_THICKNESS, bar_change, bar_options, edge_label, unused_edges,
 };
 use crate::config::edit::Slot;
 use crate::config::{Config, Displays, SurfaceConfig};
@@ -37,12 +37,12 @@ impl Settings {
         cards
     }
 
-    /// Writes the answer at `at` of the option called `title` of the bar
+    /// Writes the answer at `at` of the option for `setting` of the bar
     /// at `surface`.
     pub(super) fn answer_bar(
         &mut self,
         surface: usize,
-        title: &str,
+        setting: BarSetting,
         at: usize,
         cx: &mut Context<Self>,
     ) {
@@ -50,7 +50,7 @@ impl Settings {
             .config
             .as_ref()
             .and_then(|config| config.surfaces.get(surface));
-        let change = bar.and_then(|bar| bar_change(bar, KnownDisplays::all(cx), title, at));
+        let change = bar.and_then(|bar| bar_change(bar, KnownDisplays::all(cx), setting, at));
         if let Some(change) = change {
             self.change(cx, |file| change.write(surface, file));
         }
@@ -65,7 +65,6 @@ impl Settings {
 
     pub(super) fn remove_bar(&mut self, surface: usize, cx: &mut Context<Self>) {
         // The bars after it are counted anew.
-        self.removing_bar = None;
         if matches!(self.adding, Some(Holder::Slot(..))) {
             self.adding = None;
         }
@@ -139,16 +138,16 @@ impl Settings {
         cx: &mut Context<Self>,
     ) -> gpui::Div {
         let theme = *cx.global::<Theme>();
-        let title = Language::of(cx).say(option.title);
+        let title = Language::of(cx).say(option.setting.title());
         let offers = { option.answers.into_iter().enumerate() }
             .map(|(at, answer)| Offer {
                 text: answer.label,
-                control: Control::BarAnswer(index, option.title, at),
+                control: Control::BarAnswer(index, option.setting, at),
                 chosen: answer.chosen,
             })
             .collect();
         let room = self.room_beside(title, Across::Page, &theme, window);
-        let menu = Control::Menu(Menu::Bar(index, option.title));
+        let menu = Control::Menu(Menu::Bar(index, option.setting));
         let chooser = self.one_of(menu, offers, room, window, cx);
         line(&theme, title, chooser)
     }

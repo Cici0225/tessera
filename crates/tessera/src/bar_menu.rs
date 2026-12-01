@@ -164,7 +164,7 @@ impl BarMenu {
         let options = bar_options(layout, KnownDisplays::all(cx), language);
         let mut entries: Vec<MenuEntry> = { options.into_iter() }
             .map(|option| {
-                let icon = option.icon;
+                let icon = option.setting.icon();
                 let answers = { option.answers.into_iter() }
                     .map(|answer| {
                         let change = answer.change;
@@ -175,7 +175,7 @@ impl BarMenu {
                         .checked(answer.chosen)
                     })
                     .collect();
-                MenuEntry::submenu(icon, say(option.title), answers)
+                MenuEntry::submenu(icon, say(option.setting.title()), answers)
             })
             .collect();
         let free = free_edges(config, display);

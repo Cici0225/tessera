@@ -52,6 +52,43 @@ impl BarChange {
     }
 }
 
+/// What of a bar an option changes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum BarSetting {
+    Edge,
+    Thickness,
+    Hiding,
+    Length,
+    Alignment,
+    Displays,
+}
+
+impl BarSetting {
+    /// What it is called, to be said in the language of the shell.
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Edge => "Edge",
+            Self::Thickness => "Thickness",
+            Self::Hiding => "Hiding",
+            Self::Length => "Length",
+            Self::Alignment => "Alignment",
+            Self::Displays => "Displays",
+        }
+    }
+
+    /// A character of the icon font for the option and its answers.
+    pub fn icon(self) -> &'static str {
+        match self {
+            Self::Edge => "\u{e740}",
+            Self::Thickness => "\u{e9a6}",
+            Self::Hiding => "\u{e7b3}",
+            Self::Length => "\u{e8b9}",
+            Self::Alignment => "\u{e8e3}",
+            Self::Displays => "\u{e7f4}",
+        }
+    }
+}
+
 /// One answer of an option of a bar.
 pub struct BarAnswer {
     pub label: SharedString,
@@ -63,10 +100,7 @@ pub struct BarAnswer {
 /// one in force is chosen, offered also where it is none of the usual
 /// ones; steps a bar thicker or thinner are never chosen.
 pub struct BarOption {
-    /// A character of the icon font for the option and its answers.
-    pub icon: &'static str,
-    /// What it is called, to be said in the language of the shell.
-    pub title: &'static str,
+    pub setting: BarSetting,
     pub answers: Vec<BarAnswer>,
 }
 
@@ -91,16 +125,18 @@ pub fn bar_options(
     options
 }
 
-/// What the answer at `at` of the option called `title` of `bar` writes.
+/// What the answer at `at` of the option for `setting` of `bar` writes.
 pub fn bar_change(
     bar: &SurfaceConfig,
     known: &[DisplayName],
-    title: &str,
+    setting: BarSetting,
     at: usize,
 ) -> Option<BarChange> {
     // The language changes what the answers say, not what they write.
     let options = bar_options(bar, known, Language::default());
-    let option = options.into_iter().find(|option| option.title == title)?;
+    let option = options
+        .into_iter()
+        .find(|option| option.setting == setting)?;
     option
         .answers
         .into_iter()
@@ -125,8 +161,7 @@ fn edges(bar: &SurfaceConfig, language: Language) -> BarOption {
         )
     });
     BarOption {
-        icon: "\u{e740}",
-        title: "Edge",
+        setting: BarSetting::Edge,
         answers: answers.into(),
     }
 }
@@ -157,8 +192,7 @@ fn thickness(bar: &SurfaceConfig, language: Language) -> BarOption {
         }
     }
     BarOption {
-        icon: "\u{e9a6}",
-        title: "Thickness",
+        setting: BarSetting::Thickness,
         answers,
     }
 }
@@ -172,8 +206,7 @@ fn hiding(bar: &SurfaceConfig, language: Language) -> BarOption {
         )
     });
     BarOption {
-        icon: "\u{e7b3}",
-        title: "Hiding",
+        setting: BarSetting::Hiding,
         answers: answers.into(),
     }
 }
@@ -194,8 +227,7 @@ fn length(bar: &SurfaceConfig) -> BarOption {
         })
         .collect();
     BarOption {
-        icon: "\u{e8b9}",
-        title: "Length",
+        setting: BarSetting::Length,
         answers,
     }
 }
@@ -209,8 +241,7 @@ fn alignment(bar: &SurfaceConfig, language: Language) -> BarOption {
         )
     });
     BarOption {
-        icon: "\u{e8e3}",
-        title: "Alignment",
+        setting: BarSetting::Alignment,
         answers: answers.into(),
     }
 }
@@ -244,8 +275,7 @@ fn displays(bar: &SurfaceConfig, known: &[DisplayName], language: Language) -> B
         })
         .collect();
     BarOption {
-        icon: "\u{e7f4}",
-        title: "Displays",
+        setting: BarSetting::Displays,
         answers,
     }
 }
@@ -339,20 +369,20 @@ mod tests {
     fn every_option_shows_the_value_in_force_even_an_unusual_one() {
         let bar = bar("edge = \"top\"\nthickness = 40\nlength = 0.62\ndisplays = [\"LG*\"]\n");
         let options = bar_options(&bar, &[display("Main", 1, true)], Language::default());
-        let titles: Vec<&str> = options.iter().map(|option| option.title).collect();
+        let settings: Vec<BarSetting> = options.iter().map(|option| option.setting).collect();
         assert_eq!(
-            titles,
+            settings,
             [
-                "Edge",
-                "Thickness",
-                "Hiding",
-                "Length",
-                "Alignment",
-                "Displays"
+                BarSetting::Edge,
+                BarSetting::Thickness,
+                BarSetting::Hiding,
+                BarSetting::Length,
+                BarSetting::Alignment,
+                BarSetting::Displays,
             ]
         );
         for option in &options {
-            assert_eq!(chosen(option).len(), 1, "{}", option.title);
+            assert_eq!(chosen(option).len(), 1, "{:?}", option.setting);
         }
         assert_eq!(chosen(&options[1]), ["40 px"]);
         assert_eq!(chosen(&options[3]), ["62%"]);
@@ -366,7 +396,11 @@ mod tests {
     fn a_bar_along_its_whole_edge_is_not_asked_where_it_stands() {
         let bar = bar("edge = \"bottom\"\nthickness = 48\n");
         let options = bar_options(&bar, &[], Language::default());
-        assert!(options.iter().all(|option| option.title != "Alignment"));
+        assert!(
+            options
+                .iter()
+                .all(|option| option.setting != BarSetting::Alignment)
+        );
         assert_eq!(chosen(&options[1]), ["Medium \u{b7} 48 px"]);
         assert_eq!(options[1].answers.len(), 5);
     }
@@ -376,16 +410,16 @@ mod tests {
         let bar = bar("edge = \"top\"\nthickness = 40\n");
         let known = [display("Main", 1, true)];
         assert_eq!(
-            bar_change(&bar, &known, "Edge", 2),
+            bar_change(&bar, &known, BarSetting::Edge, 2),
             Some(BarChange::Edge(ScreenEdge::Left))
         );
         assert_eq!(
-            bar_change(&bar, &known, "Displays", 3),
+            bar_change(&bar, &known, BarSetting::Displays, 3),
             Some(BarChange::Displays(Displays::Chosen(vec![
                 DisplaySelector::Name("Main".into())
             ])))
         );
-        assert_eq!(bar_change(&bar, &known, "Alignment", 0), None);
+        assert_eq!(bar_change(&bar, &known, BarSetting::Alignment, 0), None);
     }
 
     #[test]

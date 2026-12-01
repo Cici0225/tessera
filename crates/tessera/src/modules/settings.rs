@@ -26,6 +26,7 @@ use gpui::{
     transparent_black,
 };
 
+use crate::bar_options::BarSetting;
 use crate::config::edit::{CardLength, ConfigFile, DEEDS, LAYOUTS, Place, Slot};
 use crate::config::{Config, Displays, SurfaceConfig, WidgetSpec, config_dir, theme_file};
 use crate::desk::{CardConfig, Corner};
@@ -752,9 +753,9 @@ enum Control {
     /// Stands for the widget at this place of a bar, which is dragged.
     Grab(Place),
     Remove(Place),
-    /// Gives the option of this title of the bar at this place this one
-    /// of its answers.
-    BarAnswer(usize, &'static str, usize),
+    /// Gives the option for this setting of the bar at this place this
+    /// one of its answers.
+    BarAnswer(usize, BarSetting, usize),
     /// Asks whether to remove the bar at this place, or stops asking.
     AskRemoveBar(Option<usize>),
     RemoveBar(usize),
@@ -919,8 +920,8 @@ enum Menu {
     Deed(usize),
     /// What that deed is done with.
     Answer(usize),
-    /// The option of this title of the bar at this place.
-    Bar(usize, &'static str),
+    /// The option for this setting of the bar at this place.
+    Bar(usize, BarSetting),
     /// The corner the card of the desktop at this place stands at.
     Corner(usize),
     /// The displays that card is shown on.
@@ -1628,7 +1629,7 @@ impl Settings {
                     self.change(cx, |file| file.set_card(card, "corner", Some(name.into())));
                 }
             }
-            Control::BarAnswer(surface, title, at) => self.answer_bar(surface, title, at, cx),
+            Control::BarAnswer(surface, setting, at) => self.answer_bar(surface, setting, at, cx),
             Control::AskRemoveBar(asked) => {
                 self.removing_bar = asked;
                 cx.notify();
