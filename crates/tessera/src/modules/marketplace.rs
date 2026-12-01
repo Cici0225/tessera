@@ -62,11 +62,6 @@ const SHOW_OPTION: &str = "show";
 /// The option that says in how many columns.
 const COLUMNS_OPTION: &str = "columns";
 
-/// The option that says whether the offers scroll in the room the
-/// marketplace is given, as in its popup, or the marketplace is as tall as
-/// they are, for a page that scrolls it with what stands above it.
-const SCROLLS_OPTION: &str = "scrolls";
-
 /// The size of the popup that follows a link.
 const LINK_POPUP_SIZE: (f32, f32) = (420., 320.);
 
@@ -94,9 +89,7 @@ impl Module for MarketplaceModule {
             let kinds = kinds_shown(context.options.get(SHOW_OPTION));
             let columns = context.number(COLUMNS_OPTION).unwrap_or(1.);
             let columns = columns.clamp(1., COLUMNS_LIMIT) as usize;
-            let scrolls = context.flag(SCROLLS_OPTION).unwrap_or(true);
-            cx.new(|cx| Marketplace::new(kinds, columns, scrolls, cx))
-                .into()
+            cx.new(|cx| Marketplace::new(kinds, columns, cx)).into()
         })?;
         widgets.register_panel(link::NAME, |_, cx| cx.new(link::InstallPrompt::new).into())?;
         widgets.register_popup(centered(link::NAME, link::NAME, LINK_POPUP_SIZE))?;
@@ -364,9 +357,6 @@ pub struct Marketplace {
     kind: Kind,
     /// In how many columns.
     columns: usize,
-    /// Whether the offers scroll in the room given, rather than the
-    /// marketplace growing to show them all.
-    scrolls: bool,
     /// The reading of the registries the rows were made from.
     shown: Option<Rc<Catalog>>,
     problems: Vec<SharedString>,
@@ -420,14 +410,13 @@ impl Choice {
 impl EventEmitter<Changed> for Marketplace {}
 
 impl Marketplace {
-    fn new(kinds: Vec<Kind>, columns: usize, scrolls: bool, cx: &mut Context<Self>) -> Self {
+    fn new(kinds: Vec<Kind>, columns: usize, cx: &mut Context<Self>) -> Self {
         let motion = cx.global::<Theme>().motion;
         let mut this = Self {
             kind: kinds[0],
             tabs: kinds.iter().map(|_| Interaction::new(&motion)).collect(),
             kinds,
             columns,
-            scrolls,
             shown: None,
             problems: Vec::new(),
             rows: Vec::new(),
@@ -1260,23 +1249,13 @@ impl Marketplace {
                         .flex_col()
                         .children(cards)
                 });
-                let offered = div()
+                div()
                     .w_full()
                     .flex()
                     .items_start()
                     .gap(theme.spacing.medium)
-                    .children(columns);
-                if self.scrolls {
-                    div()
-                        .id("offered")
-                        .flex_1()
-                        .min_h(px(0.))
-                        .overflow_y_scroll()
-                        .child(offered)
-                        .into_any_element()
-                } else {
-                    offered.into_any_element()
-                }
+                    .children(columns)
+                    .into_any_element()
             }
         }
     }
@@ -1439,7 +1418,7 @@ impl Render for Marketplace {
         });
 
         let list = self.offered(cards, reading, &theme, language);
-        let root = div()
+        div()
             .flex()
             .flex_col()
             .text_size(theme.typography.label_size)
@@ -1447,13 +1426,7 @@ impl Render for Marketplace {
             .child(header)
             .children(problems)
             .child(list)
-            .children(links);
-        // What scrolls inside takes the room it is given and no more.
-        if self.scrolls {
-            root.flex_1().min_h(px(0.))
-        } else {
-            root
-        }
+            .children(links)
     }
 }
 
