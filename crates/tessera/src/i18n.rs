@@ -555,10 +555,6 @@ const RUSSIAN: &[(&str, &str)] = &[
         "Running now, click to pin:",
         "Запущены сейчас, нажмите, чтобы закрепить:",
     ),
-    (
-        "Applications are pinned to the `windows` widget, which the layout lacks.",
-        "Приложения закрепляются в виджете `windows`, которого нет в раскладке.",
-    ),
     ("Add", "Добавить"),
     // Arranging the widgets on the bars.
     ("Done", "Готово"),
@@ -1438,7 +1434,6 @@ const RUSSIAN: &[(&str, &str)] = &[
     ("Font", "Шрифт"),
     ("Height of the bar fields", "Высота полей панели"),
     ("Installed extensions", "Установленные расширения"),
-    ("Launcher", "Запуск приложений"),
     ("Layers", "Слои"),
     ("Light", "Светлая"),
     (
@@ -1450,7 +1445,6 @@ const RUSSIAN: &[(&str, &str)] = &[
         "Nothing is stacked over the theme.",
         "Поверх темы ничего не наложено.",
     ),
-    ("Other", "Другое"),
     ("Reset all", "Сбросить всё"),
     ("Scheme", "Схема"),
     (

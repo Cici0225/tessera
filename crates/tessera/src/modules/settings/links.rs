@@ -57,10 +57,7 @@ impl Settings {
             this.update(cx, |this, cx| {
                 this.links.changing = false;
                 match done {
-                    Ok(()) => {
-                        this.links.registered = Some(!registered);
-                        this.failure = None;
-                    }
+                    Ok(()) => this.links.registered = Some(!registered),
                     Err(error) => this.failure = Some(format!("{error:#}").into()),
                 }
                 cx.notify();
@@ -70,7 +67,8 @@ impl Settings {
         .detach();
     }
 
-    /// The card of the switch, once it is known where it stands.
+    /// The card of the switch, once it is known where it stands: a title
+    /// and a line.
     pub(super) fn links_card(
         &mut self,
         window: &mut Window,

@@ -105,8 +105,8 @@ impl Startup {
         .detach();
     }
 
-    /// Who starts the programs, as the settings say it where it is not
-    /// Tessera itself.
+    /// What the settings say of who starts the programs: nothing while
+    /// Tessera starts them.
     pub fn told(cx: &App) -> Option<&'static str> {
         match cx.try_global::<Self>() {
             Some(Self::Starting) => None,

@@ -176,7 +176,6 @@ short-weekdays = ["Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam.", "Dim."]
 "Pinned applications" = "Applications épinglées"
 "Nothing is pinned." = "Rien n'est épinglé."
 "Running now, click to pin:" = "En cours d'exécution, cliquez pour épingler :"
-"Applications are pinned to the `windows` widget, which the layout lacks." = "Les applications sont épinglées au widget `windows`, absent de la disposition."
 "Theme files are looked for in the themes directory of the configuration directory." = "Les fichiers de thème sont recherchés dans le dossier themes du dossier de configuration."
 
 # Arranging the widgets on the bars.
@@ -760,13 +759,11 @@ short-weekdays = ["Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam.", "Dim."]
 "Font" = "Police"
 "Height of the bar fields" = "Hauteur des champs de la barre"
 "Installed extensions" = "Extensions installées"
-"Launcher" = "Lanceur"
 "Layers" = "Couches"
 "Light" = "Clair"
 "Multiplies the height of the dock, its buttons and their icons." = "Multiplie la hauteur du dock, de ses boutons et de leurs icônes."
 "No extension is installed." = "Aucune extension n'est installée."
 "Nothing is stacked over the theme." = "Rien n'est empilé sur le thème."
-"Other" = "Autre"
 "Reset all" = "Tout réinitialiser"
 "Scheme" = "Schéma"
 "Some settings are declared wrongly and are left out:" = "Certains réglages sont mal déclarés et sont omis :"

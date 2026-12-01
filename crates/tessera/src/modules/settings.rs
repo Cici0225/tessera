@@ -26,7 +26,7 @@ use gpui::{
 use crate::config::edit::{CardLength, ConfigFile, DEEDS, LAYOUTS, Place, Slot};
 use crate::config::{Config, Displays, Hiding, SurfaceConfig, WidgetSpec, config_dir};
 use crate::desk::{CardConfig, Corner};
-use crate::extension::registry::Kind as Offered;
+use crate::extension::registry::Kind as OfferKind;
 use crate::flyout::FlyoutPlace;
 use crate::i18n::Language;
 use crate::icons::AppIcons;
@@ -171,10 +171,10 @@ impl Section {
     /// The kinds the marketplace shows in this part, if it has one: what
     /// changes the looks under Themes, what adds to the shell under
     /// Extensions.
-    fn market(self) -> Option<&'static [&'static str]> {
+    fn market(self) -> Option<&'static [OfferKind]> {
         match self {
-            Self::Themes => Some(&["themes", "icon-packs", "wallpapers"]),
-            Self::Extensions => Some(&["extensions", "tiling-layouts"]),
+            Self::Themes => Some(&[OfferKind::Theme, OfferKind::IconPack, OfferKind::Wallpaper]),
+            Self::Extensions => Some(&[OfferKind::Extension, OfferKind::TilingLayout]),
             _ => None,
         }
     }
@@ -777,7 +777,7 @@ enum Control {
     /// Moves what is at this place of the stack up it, or down.
     ShiftLayer(Stack, usize, bool),
     /// Shows the marketplace at what it offers of this kind.
-    Market(Offered),
+    Market(OfferKind),
     /// Hands `tessera://` links to this Tessera, or takes them back.
     Links,
 }
@@ -807,9 +807,9 @@ struct StackTexts {
 /// What a card shows when there is nothing in it and nothing to put in it.
 #[derive(Clone, Copy)]
 enum Lacking {
-    Said(&'static str),
+    Note(&'static str),
     /// A button that shows the marketplace at what it offers of a kind.
-    Market(Offered),
+    Market(OfferKind),
 }
 
 impl Stack {
@@ -827,14 +827,14 @@ impl Stack {
                 title: "Layers",
                 about: "Themes stacked over the theme, in order: each changes only what it sets, and the last one wins.",
                 empty: "Nothing is stacked over the theme.",
-                nothing: Lacking::Said("Nothing is stacked over the theme."),
+                nothing: Lacking::Note("Nothing is stacked over the theme."),
                 add: "Add a layer",
             },
             Self::IconPacks => StackTexts {
                 title: "Icon packs",
                 about: "The icon packs in use, in order: the first that has an icon for a program or a kind of file gives it.",
                 empty: "No icon pack is in use.",
-                nothing: Lacking::Market(Offered::IconPack),
+                nothing: Lacking::Market(OfferKind::IconPack),
                 add: "Use an icon pack",
             },
         }
@@ -1325,7 +1325,7 @@ impl Settings {
             && !self.markets.contains_key(&section)
         {
             let mut options = toml::Table::new();
-            let shown = shown.iter().map(|&kind| toml::Value::from(kind));
+            let shown = shown.iter().map(|kind| toml::Value::from(kind.name()));
             options.insert(
                 MARKETPLACE_SHOWS.to_owned(),
                 toml::Value::Array(shown.collect()),
@@ -1355,12 +1355,9 @@ impl Settings {
 
     /// Shows the part whose marketplace offers `kind`, at its tab, with
     /// the marketplace brought into sight.
-    fn show_market(&mut self, kind: Offered, cx: &mut Context<Self>) {
-        let offers = |section: &Section| {
-            section
-                .market()
-                .is_some_and(|kinds| kinds.contains(&kind.name()))
-        };
+    fn show_market(&mut self, kind: OfferKind, cx: &mut Context<Self>) {
+        let offers =
+            |section: &Section| section.market().is_some_and(|kinds| kinds.contains(&kind));
         let Some(section) = Section::ALL.into_iter().find(offers) else {
             return;
         };
@@ -1368,7 +1365,7 @@ impl Settings {
         let market = self.markets.get(&section).cloned();
         if let Some(market) = market.and_then(|market| market.downcast::<Marketplace>().ok()) {
             market.update(cx, |market, cx| market.show_kind(kind, cx));
-            self.declared.seek = Some(MARKETPLACE_WIDGET.to_owned());
+            self.bring_into_sight(MARKETPLACE_WIDGET.to_owned());
         }
     }
 
@@ -2549,7 +2546,8 @@ impl Settings {
             Section::General => {
                 shared.push(self.arrangements(config, window, cx));
                 shared.push(self.languages(window, cx));
-                // A note, a line of packs and one of those to use.
+                // A note, a line of packs and one of those to use, as most
+                // often; with none installed, only a button.
                 shared.push((4, self.icon_packs_card(config, window, cx)));
                 shared.push(self.startup(&theme, language, cx));
                 shared.extend(self.links_card(window, cx));
@@ -2566,16 +2564,8 @@ impl Settings {
                     wide.push(self.desk_card(index, card, window, cx));
                 }
             }
-            Section::Dock => wide.push(match config.pinned() {
-                Some(pins) => self.pins(&pins, window, cx),
-                None => {
-                    let lacking =
-                        "Applications are pinned to the `windows` widget, which the layout lacks.";
-                    card(&theme, language.say("Pinned applications"))
-                        .child(note(&theme, language.say(lacking)))
-                        .into_any_element()
-                }
-            }),
+            // Applications are pinned to the `windows` widget.
+            Section::Dock => wide.extend(config.pinned().map(|pins| self.pins(&pins, window, cx))),
             Section::Keys => wide.push(self.keys(&config.keys, window, cx)),
             Section::Themes => {
                 wide.push(self.themes(config.theme.as_deref(), window, cx));
@@ -2589,7 +2579,9 @@ impl Settings {
             Section::Widgets | Section::Tray | Section::Windows => {}
         }
         shared.extend(self.setting_cards(section, config, window, cx));
-        if wide.is_empty() && shared.is_empty() {
+        // A part that sets only widgets is left empty without them.
+        let of_widgets = matches!(section, Section::Widgets | Section::Dock | Section::Tray);
+        if of_widgets && wide.is_empty() && shared.is_empty() {
             let lacking = "None of the widgets set here is in the layout.";
             wide.push(note(&theme, language.say(lacking)).into_any_element());
         }

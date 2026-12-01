@@ -194,7 +194,7 @@ pub(super) struct DeclaredState {
     /// The card that was asked for, lit while the light fades.
     lit: Option<(String, Spring)>,
     /// The card to bring into sight once it is drawn.
-    pub(super) seek: Option<String>,
+    seek: Option<String>,
     /// The page of cards, scrolled to that card.
     pub(super) scroll: ScrollHandle,
 }
@@ -332,7 +332,7 @@ impl Settings {
             let mut light = Spring::new(FADE, 1.);
             light.animate_to(0.);
             self.declared.lit = Some((item.clone(), light));
-            self.declared.seek = Some(item);
+            self.bring_into_sight(item);
         }
         cx.notify();
     }
@@ -463,11 +463,17 @@ impl Settings {
         true
     }
 
-    /// Brings the card at `place` of the page into sight if it is the card
-    /// of `item` that was asked for.
+    /// Asks for what [`Self::seek`] names `item` to be brought into sight
+    /// once it is drawn.
+    pub(super) fn bring_into_sight(&mut self, item: String) {
+        self.declared.seek = Some(item);
+    }
+
+    /// Brings what stands at `place` of the page into sight, its top at
+    /// the top, if it is `item` that was asked for.
     pub(super) fn seek(&mut self, item: &str, place: usize) {
         if self.declared.seek.as_deref() == Some(item) {
-            self.declared.scroll.scroll_to_item(place);
+            self.declared.scroll.scroll_to_top_of_item(place);
             self.declared.seek = None;
         }
     }
@@ -833,7 +839,7 @@ impl Settings {
         let section = card(&theme, language.say(texts.title));
         if stacked.is_empty() && offers.is_empty() {
             let lacking = match texts.nothing {
-                Lacking::Said(said) => note(&theme, language.say(said)).into_any_element(),
+                Lacking::Note(said) => note(&theme, language.say(said)).into_any_element(),
                 Lacking::Market(kind) => {
                     let face = Face::Chip {
                         text: language.say("Open the marketplace").into(),

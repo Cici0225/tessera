@@ -176,7 +176,6 @@ short-weekdays = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Нд"]
 "Pinned applications" = "Закріплені програми"
 "Nothing is pinned." = "Нічого не закріплено."
 "Running now, click to pin:" = "Запущено зараз, клацніть, щоб закріпити:"
-"Applications are pinned to the `windows` widget, which the layout lacks." = "Програми закріплюються у віджеті `windows`, якого немає в макеті."
 "Theme files are looked for in the themes directory of the configuration directory." = "Файли тем шукаються в папці themes каталогу конфігурації."
 
 # Arranging the widgets on the bars.
@@ -760,13 +759,11 @@ short-weekdays = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Нд"]
 "Font" = "Шрифт"
 "Height of the bar fields" = "Висота полів панелі"
 "Installed extensions" = "Встановлені розширення"
-"Launcher" = "Запуск застосунків"
 "Layers" = "Шари"
 "Light" = "Світла"
 "Multiplies the height of the dock, its buttons and their icons." = "Множить висоту панелі завдань, її кнопок і їхніх значків."
 "No extension is installed." = "Розширення не встановлено."
 "Nothing is stacked over the theme." = "Поверх теми нічого не накладено."
-"Other" = "Інше"
 "Reset all" = "Скинути все"
 "Scheme" = "Схема"
 "Some settings are declared wrongly and are left out:" = "Деякі налаштування оголошено неправильно, їх пропущено:"
