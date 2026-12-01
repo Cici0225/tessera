@@ -801,19 +801,32 @@ impl NativeSurface {
         self.filled_among(windows.map(|(hwnd, _)| hwnd))
     }
 
-    /// Whether the window in front, or the first of `windows`, application
-    /// windows topmost first, that lies on top on this display fills it.
+    /// Whether the window in front fills this display, or, where the
+    /// window in front is on another display, the first of `windows`,
+    /// application windows topmost first, that lies on top on this one.
     fn filled_among(self, mut windows: impl Iterator<Item = HWND>) -> bool {
         // SAFETY: the call only reads which window is in front.
         let front = unsafe { GetForegroundWindow() };
         if self.is_filled_by(front) {
             return true;
         }
+        // SAFETY: the calls only read the state of windows; a window that
+        // went away is on no display.
+        let (display, front_display) = unsafe {
+            (
+                MonitorFromWindow(self.hwnd, MONITOR_DEFAULTTONEAREST),
+                MonitorFromWindow(front, MONITOR_DEFAULTTONULL),
+            )
+        };
+        // What the user turned to on this display has it back, even where
+        // it is no application window, as the Start menu over a game is:
+        // the taskbar of Windows comes with it too.
+        if front_display == display {
+            return false;
+        }
         // An application shown full screen keeps its display while the
         // user works on another one: the window that lies on top of the
         // others on this display says.
-        // SAFETY: the calls only read the state of windows.
-        let display = unsafe { MonitorFromWindow(self.hwnd, MONITOR_DEFAULTTONEAREST) };
         let on_top = windows.find(|&hwnd| {
             // SAFETY: as above; a window that went away is on no display,
             // and a minimized one covers nothing.
