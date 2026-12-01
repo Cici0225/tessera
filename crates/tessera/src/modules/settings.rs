@@ -59,8 +59,6 @@ const CHIP_MARK: Pixels = px(20.);
 /// out from its card.
 const CHIP_TINT: f32 = 0.07;
 
-/// The most a list of widgets to add takes while it opens.
-const ADD_LIST_HEIGHT: Pixels = px(240.);
 /// How tall the list of widgets to add is taken to be while it opens.
 const OFFERS_HEIGHT: Pixels = px(420.);
 /// How much of the color of what is dragged a slot takes while that is
@@ -221,9 +219,9 @@ impl Answer {
 enum Kind {
     /// One of a few answers, each with what it says.
     Choice(&'static [(&'static str, Answer)]),
-    /// One of nine places of the screen, read row by row, each with its
-    /// name: chosen on a grid of three by three.
-    Grid(&'static [(&'static str, Answer); 9]),
+    /// One of the nine places of the screen, read row by row, each with
+    /// its name: chosen on a grid of three by three.
+    Grid(&'static [(&'static str, Answer)]),
     /// A number from `min` to `max` that buttons change by `step`. One
     /// step under `min` the key leaves the file, which `unset` describes;
     /// a step up from there gives `start`.
@@ -239,16 +237,6 @@ enum Kind {
 }
 
 impl Kind {
-    /// The answers one of which is chosen, each with what it says; none
-    /// for a number or a switch.
-    fn answers(self) -> &'static [(&'static str, Answer)] {
-        match self {
-            Self::Choice(answers) => answers,
-            Self::Grid(answers) => answers,
-            Self::Count { .. } | Self::Switch { .. } => &[],
-        }
-    }
-
     /// Whether a switch between `on` and `off` is on in a file that holds
     /// `current`.
     fn is_on(on: Answer, off: Answer, current: Option<&toml::Value>) -> bool {
@@ -763,8 +751,6 @@ enum Control {
     DropKey(usize),
     /// Holds this one of the keys to hold for a combination, or lets it go.
     KeyHeld(usize, usize),
-    /// Opens or closes the list of keys a combination can end with.
-    KeyList(usize),
     /// Ends a combination with the key at this place of the list.
     KeyPick(usize, usize),
     /// Has a combination do this one of the deeds.
@@ -941,6 +927,8 @@ enum Menu {
     Deed(usize),
     /// What that deed is done with.
     Answer(usize),
+    /// The key the combination at this place ends with.
+    Key(usize),
 }
 
 /// How a control looks.
@@ -1182,11 +1170,6 @@ pub struct Settings {
     add_list: Spring,
     /// The popups a key combination can open.
     popups: Vec<String>,
-    /// The key combination whose list of keys is open, kept while it
-    /// closes.
-    picking: Option<usize>,
-    /// 1 while that list is open, 0 while it is closed.
-    key_list: Spring,
     /// The control whose menu, or list of fonts, is open.
     unfolded: Option<Control>,
     interactions: HashMap<Control, Interaction>,
@@ -1235,8 +1218,6 @@ impl Settings {
             adding: None,
             add_list: Spring::new(motion.spatial_fast, 0.),
             popups: Vec::new(),
-            picking: None,
-            key_list: Spring::new(motion.spatial_fast, 0.),
             unfolded: None,
             interactions: HashMap::new(),
             focus: cx.focus_handle(),
@@ -1426,7 +1407,9 @@ impl Settings {
                 let Some(setting) = SETTINGS.get(index) else {
                     return;
                 };
-                if let Some(&(_, answer)) = setting.kind.answers().get(choice) {
+                if let Kind::Choice(answers) | Kind::Grid(answers) = setting.kind
+                    && let Some(&(_, answer)) = answers.get(choice)
+                {
                     self.put(setting.target, answer, cx);
                 }
             }
@@ -1547,11 +1530,7 @@ impl Settings {
                     self.change(cx, |file| file.add_hotkey(&press));
                 }
             }
-            Control::DropKey(key) => {
-                // The combinations after it are counted anew.
-                self.picking = None;
-                self.change(cx, |file| file.remove_hotkey(key));
-            }
+            Control::DropKey(key) => self.change(cx, |file| file.remove_hotkey(key)),
             Control::KeyHeld(key, which) => {
                 let mut press = self.press(key);
                 let Some(held) = press.held_mut(which) else {
@@ -1563,26 +1542,12 @@ impl Settings {
                     self.change(cx, |file| file.set_hotkey_press(key, &press));
                 }
             }
-            Control::KeyList(key) => {
-                let open = self.key_list.target() > 0.;
-                if open && self.picking == Some(key) {
-                    self.key_list.animate_to(0.);
-                } else {
-                    if self.picking != Some(key) {
-                        self.key_list.jump_to(0.);
-                    }
-                    self.picking = Some(key);
-                    self.key_list.animate_to(1.);
-                }
-                cx.notify();
-            }
             Control::KeyPick(key, at) => {
                 let mut press = self.press(key);
                 let Some(name) = KEYS.get(at) else {
                     return;
                 };
                 press.key = (*name).to_owned();
-                self.key_list.animate_to(0.);
                 if let Some(press) = press.written() {
                     self.change(cx, |file| file.set_hotkey_press(key, &press));
                 }
@@ -2212,37 +2177,6 @@ impl Settings {
             .into_any_element()
     }
 
-    /// The list of keys the combination at `index` can end with, while it
-    /// is open there.
-    fn key_offers(
-        &mut self,
-        index: usize,
-        now: Option<&str>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Option<gpui::Div> {
-        let theme = *cx.global::<Theme>();
-        let key_list = self.key_list.value(window);
-        if self.picking != Some(index) || key_list <= 0. {
-            return None;
-        }
-        let mut offers = Vec::new();
-        for (at, key) in KEYS.iter().copied().enumerate() {
-            let face = Face::Chip {
-                text: key_label(key).into(),
-                selected: now == Some(key),
-            };
-            offers.push(self.control(Control::KeyPick(index, at), face, window, cx));
-        }
-        Some(
-            div()
-                .max_h(ADD_LIST_HEIGHT * key_list)
-                .opacity(key_list.clamp(0., 1.))
-                .overflow_hidden()
-                .child(wrap(&theme).children(offers)),
-        )
-    }
-
     /// A key combination: the keys held, the key pressed, and what it does.
     fn key_card(
         &mut self,
@@ -2272,14 +2206,15 @@ impl Settings {
         section = section.child(line(&theme, language.say("Held"), held));
 
         let now = press.as_ref().map(|press| press.key.as_str());
-        let face = Face::Chip {
-            text: now.map_or_else(|| "?".to_owned(), key_label).into(),
-            selected: self.picking == Some(index) && self.key_list.target() > 0.,
-        };
-        let pick = self.control(Control::KeyList(index), face, window, cx);
-        section = section
-            .child(line(&theme, language.say("Key"), pick))
-            .children(self.key_offers(index, now, window, cx));
+        let offers = { KEYS.iter().copied().enumerate() }
+            .map(|(at, key)| Offer {
+                text: key_label(key).into(),
+                control: Control::KeyPick(index, at),
+                chosen: now == Some(key),
+            })
+            .collect();
+        let pick = self.one_of(Control::Menu(Menu::Key(index)), offers, window, cx);
+        section = section.child(line(&theme, language.say("Key"), pick));
 
         let deed = deed_of(key);
         let kind = deed.as_ref().map(|(kind, _)| *kind);
@@ -2489,19 +2424,22 @@ impl Settings {
         let language = Language::of(cx);
         let setting = &SETTINGS[index];
         let current = self.current(setting.target).cloned();
-        let offers = { setting.kind.answers().iter().enumerate() }
-            .map(|(choice, &(label, answer))| Offer {
-                text: language.say(label).into(),
-                control: Control::Set(index, choice),
-                chosen: answer.is(current.as_ref()),
-            })
-            .collect();
+        // Each answer of a choice, as the setting at `index` takes it.
+        let offers = |answers: &'static [(&'static str, Answer)]| -> Vec<Offer> {
+            { answers.iter().enumerate() }
+                .map(|(choice, &(label, answer))| Offer {
+                    text: language.say(label).into(),
+                    control: Control::Set(index, choice),
+                    chosen: answer.is(current.as_ref()),
+                })
+                .collect()
+        };
         match setting.kind {
-            Kind::Choice(_) => {
+            Kind::Choice(answers) => {
                 let menu = Control::Menu(Menu::Setting(index));
-                self.one_of(menu, offers, window, cx)
+                self.one_of(menu, offers(answers), window, cx)
             }
-            Kind::Grid(_) => self.place_grid(offers, window, cx),
+            Kind::Grid(answers) => self.place_grid(offers(answers), window, cx),
             Kind::Count {
                 min, max, unset, ..
             } => {
