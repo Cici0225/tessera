@@ -74,11 +74,12 @@ pub fn pulse(phase: f32) -> f32 {
 }
 
 /// The background of a button that asks for attention, `amount` of the
-/// way there, at the strength `pulse`.
+/// way there, at the strength `pulse`: it pulses toward the container the
+/// primary color reads on, so that the dot of attention stays clear of it.
 pub fn attention_background(theme: &Theme, base: Hsla, amount: f32, pulse: f32) -> Hsla {
     mix(
         base,
-        theme.colors.primary,
+        theme.colors.secondary_container,
         amount.clamp(0., 1.) * ATTENTION_TINT * pulse,
     )
 }
