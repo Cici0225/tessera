@@ -4,6 +4,7 @@
 //! Building blocks shared by shell surfaces.
 
 mod choice;
+pub mod focus;
 mod list;
 pub mod qr;
 mod slider;
@@ -27,6 +28,7 @@ use crate::theme::Theme;
 
 pub use choice::moved;
 pub use choice::{Chooser, Pick, choice_button, choice_row, choice_row_of};
+pub use focus::KeyboardStop;
 pub use list::{LIST_MIN_HEIGHT, ROW_HEIGHT, list_row, list_title, switch};
 pub use slider::Slider;
 pub use tile::{TileFace, tile, tile_more};

@@ -37,6 +37,7 @@ use crate::shell::Shell;
 use crate::theme::{
     ACCENT_THEME, BUILTIN_THEME, Theme, WALLPAPER_THEME, affected_groups, declared_settings,
 };
+use crate::ui::focus::{KeyboardStop, Stops};
 use crate::ui::{InstantStates, Slider, icon, switch};
 
 /// How long typing has to pause before what was typed is written.
@@ -627,7 +628,7 @@ impl Settings {
                 Kind::Toggle => Held::Switch(Spring::new(theme.motion.spatial_fast, 0.)),
                 Kind::Slider => {
                     let decl = decl.clone();
-                    let slider = cx.new(|_| DeclaredSlider::new(decl, &theme));
+                    let slider = cx.new(|cx| DeclaredSlider::new(decl, &theme, cx));
                     self.listen(row, &slider, cx);
                     Held::Slider(slider)
                 }
@@ -1096,6 +1097,7 @@ impl Settings {
                 let action = control.clone();
                 let id = SharedString::from(format!("{control:?}"));
                 let switch = switch(&theme, id, travel, state)
+                    .keyboard_stop(&self.stops.of(control.clone(), cx), window, cx)
                     .on_click(cx.listener(move |this, _, _, cx| this.act(&action, cx)));
                 let switch =
                     crate::motion::Interaction::track(switch, cx, move |this: &mut Self| {
@@ -1503,12 +1505,13 @@ pub(super) struct DeclaredSlider {
     /// Whether the number shown has not been written yet.
     moved: bool,
     pause: Option<Task<()>>,
+    focus: FocusHandle,
 }
 
 impl EventEmitter<Commit> for DeclaredSlider {}
 
 impl DeclaredSlider {
-    fn new(decl: OptionDecl, theme: &Theme) -> Self {
+    fn new(decl: OptionDecl, theme: &Theme, cx: &mut Context<Self>) -> Self {
         let number = { decl.default.as_ref() }
             .and_then(OptionDecl::number)
             .or(decl.min)
@@ -1520,6 +1523,7 @@ impl DeclaredSlider {
             held: false,
             moved: false,
             pause: None,
+            focus: cx.focus_handle().tab_stop(true),
         };
         this.slider = Slider::new(theme, this.share());
         this
@@ -1579,20 +1583,42 @@ impl DeclaredSlider {
             self.commit(cx);
         }
     }
+
+    /// The arrows move the number a step, Home and End to its ends; it is
+    /// written once the keys rest, as after a turn of the wheel.
+    fn key_down(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
+        let (min, max) = self.range();
+        let step = self.decl.step();
+        let number = match event.keystroke.key.as_str() {
+            "left" | "down" => self.number - step,
+            "right" | "up" => self.number + step,
+            "home" => min,
+            "end" => max,
+            _ => return,
+        };
+        cx.stop_propagation();
+        if max > min {
+            self.moved(((number - min) / (max - min)).clamp(0., 1.) as f32, cx);
+        }
+    }
 }
 
 impl Render for DeclaredSlider {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
         let share = self.share();
-        let track = self.slider.track(
-            "declared-slider",
-            share,
-            window,
-            cx,
-            |this| &mut this.slider,
-            Self::moved,
-        );
+        let track = self
+            .slider
+            .track(
+                "declared-slider",
+                share,
+                window,
+                cx,
+                |this| &mut this.slider,
+                Self::moved,
+            )
+            .keyboard_stop(&self.focus, window, cx)
+            .on_key_down(cx.listener(|this, event, _, cx| this.key_down(event, cx)));
         div()
             .flex_1()
             .flex()
@@ -1652,6 +1678,7 @@ pub(super) struct DeclaredList {
     lifted: Option<usize>,
     pause: Option<Task<()>>,
     focus: FocusHandle,
+    stops: Stops<(&'static str, usize)>,
 }
 
 impl EventEmitter<Commit> for DeclaredList {}
@@ -1666,6 +1693,7 @@ impl DeclaredList {
             lifted: None,
             pause: None,
             focus: cx.focus_handle(),
+            stops: Stops::default(),
         }
     }
 
@@ -1817,7 +1845,7 @@ fn list_button(
 }
 
 impl Render for DeclaredList {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
         let language = Language::of(cx);
         if self.lifted.is_some() && !cx.has_active_drag() {
@@ -1835,6 +1863,7 @@ impl Render for DeclaredList {
                     cx.new(|_| Lifted { title })
                 });
             let remove = list_button(&theme, ("list-remove", index), ICON_REMOVE)
+                .keyboard_stop(&self.stops.of(("list-remove", index), cx), window, cx)
                 .on_click(cx.listener(move |this, _, _, cx| this.remove(index, cx)));
             let fields = div()
                 .flex_1()
@@ -1879,6 +1908,7 @@ impl Render for DeclaredList {
             .cursor_pointer()
             .child(icon(&theme, ICON_MORE).text_size(theme.typography.label_size))
             .child(language.say("Add"))
+            .keyboard_stop(&self.stops.of(("list-add", 0), cx), window, cx)
             .on_click(cx.listener(|this, _, window, cx| this.add(window, cx)))
             .drag_over::<CarriedRow>(move |style, _, _, _| style.text_color(mark))
             .on_drop(cx.listener(move |this, carried: &CarriedRow, _, cx| {
@@ -1955,6 +1985,19 @@ impl FontPicker {
         cx.notify();
     }
 
+    /// Enter takes the first family that matches what is typed in the
+    /// filter, which keeps the keyboard.
+    fn key_down(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
+        if event.keystroke.key != "enter" {
+            return;
+        }
+        let families = self.families.unwrap_or_default();
+        let first = self.matches.first().and_then(|index| families.get(*index));
+        if let Some(family) = first.cloned() {
+            cx.emit(Commit(Ok(Some(family.into()))));
+        }
+    }
+
     fn rows(&self, range: Range<usize>, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let theme = *cx.global::<Theme>();
         let families = self.families.unwrap_or_default();
@@ -2024,6 +2067,7 @@ impl Render for FontPicker {
             .gap(theme.spacing.small)
             .rounded(theme.shape.medium)
             .bg(theme.colors.surface_container)
+            .on_key_down(cx.listener(|this, event, _, cx| this.key_down(event, cx)))
             .child(div().flex().child(self.filter.clone()))
             .child(list)
     }
