@@ -11,7 +11,7 @@
 
 use gpui::{App, SharedString, Window};
 
-use crate::bar_options::{NEW_THICKNESS, bar_options, edge_label, free_edges};
+use crate::bar_options::{bar_options, edge_label, free_edges};
 use crate::config::edit::{ConfigFile, Place, Slot};
 use crate::config::{Config, SurfaceConfig};
 use crate::i18n::Language;
@@ -186,9 +186,7 @@ impl BarMenu {
                 let displays = displays.clone();
                 MenuEntry::new(ICON_ADD, say(edge_label(edge)), move |cx| {
                     let displays = displays.clone();
-                    later(cx, move |file| {
-                        file.add_surface(edge, NEW_THICKNESS, &displays)
-                    });
+                    later(cx, move |file| file.add_surface(edge, &displays));
                 })
             })
             .collect();

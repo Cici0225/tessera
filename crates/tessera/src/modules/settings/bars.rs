@@ -11,7 +11,7 @@ use gpui::{AnyElement, Context, IntoElement, ParentElement, Styled, Window, div}
 use super::choose::Offer;
 use super::{Across, Control, Face, Holder, Menu, Settings, card, ground, held, line, note, wrap};
 use crate::bar_options::{
-    BarOption, BarSetting, NEW_THICKNESS, bar_change, bar_options, edge_label, unused_edges,
+    BarOption, BarSetting, bar_change, bar_options, edge_label, unused_edges,
 };
 use crate::config::edit::Slot;
 use crate::config::{Config, Displays, SurfaceConfig};
@@ -58,9 +58,7 @@ impl Settings {
 
     /// Adds a bar for every display at `edge`.
     pub(super) fn add_bar(&mut self, edge: ScreenEdge, cx: &mut Context<Self>) {
-        self.change(cx, |file| {
-            file.add_surface(edge, NEW_THICKNESS, &Displays::All)
-        });
+        self.change(cx, |file| file.add_surface(edge, &Displays::All));
     }
 
     pub(super) fn remove_bar(&mut self, surface: usize, cx: &mut Context<Self>) {

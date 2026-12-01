@@ -4,7 +4,8 @@
 //! What can be changed of a bar, said once for the menu the right button
 //! opens on it and for its card in the settings, so the two offer the
 //! same: each option, its answers, the one in force, and what an answer
-//! writes to the configuration file.
+//! writes to the configuration file; and the edges where another bar can
+//! be added.
 
 use gpui::SharedString;
 
@@ -23,9 +24,6 @@ const THICKNESS_RANGE: (f32, f32) = (16., 200.);
 
 /// The shares of its edge a bar can be given, longest first.
 const LENGTHS: [f32; 4] = [1., 0.75, 0.5, 0.3];
-
-/// How thick a bar is that is added.
-pub const NEW_THICKNESS: f32 = 40.;
 
 /// What an answer writes to a bar.
 #[derive(Clone, Debug, PartialEq)]
