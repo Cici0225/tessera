@@ -90,7 +90,10 @@ pub fn phase(elapsed: Duration, period: Duration) -> f32 {
 /// It comes in at the start and goes out at the end.
 pub fn travelling(phase: f32) -> (f32, f32) {
     let head = phase * (1. + SEGMENT);
-    ((head - SEGMENT).max(0.), head.min(1.))
+    // The tail written so that it is exactly 1 at the end of the travel,
+    // which `head - SEGMENT` misses by a rounding.
+    let tail = phase + SEGMENT * (phase - 1.);
+    (tail.max(0.), head.min(1.))
 }
 
 /// How strong a pulse is at `phase`: from none to full and back.
