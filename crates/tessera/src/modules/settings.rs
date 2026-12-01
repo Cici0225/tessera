@@ -1082,9 +1082,10 @@ fn plain(path: &Path) -> String {
 /// name itself otherwise.
 fn pin_title(pin: &str, names: &HashMap<PathBuf, SharedString>) -> SharedString {
     let path = Path::new(pin);
-    match path.is_absolute() {
-        true => program_title(path, names),
-        false => SharedString::new(pin),
+    if path.is_absolute() {
+        program_title(path, names)
+    } else {
+        SharedString::new(pin)
     }
 }
 
@@ -1102,12 +1103,12 @@ fn program_title(path: &Path, names: &HashMap<PathBuf, SharedString>) -> SharedS
 
 /// Whether the windows of `program` are those of another program or of
 /// Windows itself, so that it is no application to pin: the shell of
-/// Windows, and the helpers that draw the windows of a program, such as
-/// `steamwebhelper` those of Steam.
+/// Windows, the frame of packaged applications, and the helpers that draw
+/// the windows of a program, such as `steamwebhelper` those of Steam.
 fn serves_another(program: &Path) -> bool {
     let name = program.file_stem().unwrap_or_default();
     let name = name.to_string_lossy().to_lowercase();
-    name == "explorer" || name.ends_with("webhelper")
+    ["explorer", "applicationframehost"].contains(&name.as_str()) || name.ends_with("webhelper")
 }
 
 /// The themes there are to choose, by the names of their files, and what
@@ -2414,17 +2415,17 @@ impl Settings {
         };
         let menu = Control::Menu(Menu::Setting(index));
         match setting.kind {
-            Kind::Choice(answers) => {
+            Kind::Choice(_) | Kind::Moment(_) => {
+                let answers = match setting.kind {
+                    Kind::Moment(answers) => { answers.iter() }
+                        .map(|&answer| (moment_shown(answer, language), answer))
+                        .collect(),
+                    Kind::Choice(answers) => said(answers),
+                    _ => Vec::new(),
+                };
                 let room =
                     self.room_beside(language.say(setting.title), Across::Column, &theme, window);
-                self.one_of(menu, offers(said(answers)), room, window, cx)
-            }
-            Kind::Moment(answers) => {
-                let shown =
-                    { answers.iter() }.map(|&answer| (moment_shown(answer, language), answer));
-                let room =
-                    self.room_beside(language.say(setting.title), Across::Column, &theme, window);
-                self.one_of(menu, offers(shown.collect()), room, window, cx)
+                self.one_of(menu, offers(answers), room, window, cx)
             }
             Kind::Grid(answers) => self.place_grid(offers(said(answers)), window, cx),
             Kind::Count {
@@ -2576,7 +2577,7 @@ impl Settings {
         let quit = self.rail_item(
             Control::Quit,
             ICON_QUIT,
-            language.say("Quit"),
+            language.say("Quit Tessera"),
             false,
             window,
             cx,
@@ -2936,6 +2937,8 @@ mod tests {
         assert!(serves_another(Path::new(r"C:\Windows\explorer.exe")));
         let steam = r"C:\Program Files (x86)\Steam\bin\cef\cef.win7x64\steamwebhelper.exe";
         assert!(serves_another(Path::new(steam)));
+        let frame = r"C:\Windows\System32\ApplicationFrameHost.exe";
+        assert!(serves_another(Path::new(frame)));
         assert!(!serves_another(Path::new(
             r"C:\Windows\System32\SnippingTool.exe"
         )));

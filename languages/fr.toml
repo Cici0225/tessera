@@ -137,6 +137,7 @@ short-weekdays = ["Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam.", "Dim."]
 "Account" = "Compte"
 "Volume" = "Volume"
 "Quit" = "Quitter"
+"Quit Tessera" = "Quitter Tessera"
 "Settings" = "Paramètres"
 
 # Settings: the cards of the desktop.

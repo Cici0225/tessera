@@ -136,7 +136,8 @@ short-weekdays = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Нд"]
 "Updates" = "Оновлення"
 "Account" = "Обліковий запис"
 "Volume" = "Гучність"
-"Quit" = "Закрити Tessera"
+"Quit" = "Вийти"
+"Quit Tessera" = "Закрити Tessera"
 "Settings" = "Параметри"
 
 # Settings: the cards of the desktop.

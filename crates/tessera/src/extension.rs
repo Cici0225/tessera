@@ -249,7 +249,7 @@ impl ExtensionsModule {
             widgets.register_popup(popup)?;
         }
         for (id, label) in manifest.widget_labels() {
-            widgets.call(&id, label);
+            widgets.set_label(&id, label);
         }
         for widget in &manifest.widgets {
             let id = manifest.qualified(&widget.name);

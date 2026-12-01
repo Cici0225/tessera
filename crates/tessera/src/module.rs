@@ -194,7 +194,7 @@ impl WidgetRegistry {
     }
 
     /// Calls the widget `id` by `label` in the settings.
-    pub fn call(&mut self, id: &str, label: Label) {
+    pub fn set_label(&mut self, id: &str, label: Label) {
         self.labels.insert(id.to_owned(), label);
     }
 

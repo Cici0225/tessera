@@ -524,7 +524,8 @@ const RUSSIAN: &[(&str, &str)] = &[
     ("Updates", "Обновления"),
     ("Account", "Учётная запись"),
     ("Volume", "Громкость"),
-    ("Quit", "Закрыть Tessera"),
+    ("Quit", "Выйти"),
+    ("Quit Tessera", "Закрыть Tessera"),
     ("Restart Tessera", "Перезапустить Tessera"),
     ("Updating", "Обновление"),
     ("Settings", "Настройки"),
@@ -2087,7 +2088,7 @@ mod tests {
 
     #[test]
     fn a_text_the_table_lacks_stays_english() {
-        assert_eq!(Language::Russian.say("Quit"), "Закрыть Tessera");
+        assert_eq!(Language::Russian.say("Quit"), "Выйти");
         assert_eq!(Language::Russian.say("No such text"), "No such text");
         assert_eq!(Language::English.say("Quit"), "Quit");
     }

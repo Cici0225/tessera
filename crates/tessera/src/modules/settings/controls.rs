@@ -740,15 +740,7 @@ impl Settings {
             let lacking = set.is_empty().then_some("This theme declares no settings.");
             let owner = Owner::Theme(name.clone());
             cards.push(self.declared_card(
-                owner,
-                title,
-                set,
-                problems,
-                lacking,
-                None,
-                config,
-                window,
-                cx,
+                owner, title, set, problems, lacking, None, config, window, cx,
             ));
         }
         self.declared.read.themes = themes;

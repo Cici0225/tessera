@@ -885,7 +885,7 @@ mod tests {
         assert_eq!(english.text(Language::Russian), "Only");
         // A plain label that Tessera knows is said in the language.
         let plain = Label::Plain("Quit".to_owned());
-        assert_eq!(plain.text(Language::Russian), "Закрыть Tessera");
+        assert_eq!(plain.text(Language::Russian), "Выйти");
         assert_eq!(
             Label::Plain("Unheard of".to_owned()).text(Language::Russian),
             "Unheard of"
