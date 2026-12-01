@@ -167,8 +167,9 @@ struct Declared {
     themes: Vec<(String, ThemeDeclared)>,
     /// The themes the last reading was for.
     read_for: Vec<String>,
-    /// The installed icon packs, by identifier.
-    icon_packs: Vec<String>,
+    /// The installed icon packs, by identifier; `None` until they have
+    /// been read.
+    icon_packs: Option<Vec<String>>,
     reading: Option<Task<()>>,
 }
 
@@ -356,7 +357,7 @@ impl Settings {
             this.update(cx, |this, cx| {
                 this.declared.read.extensions = Some(extensions);
                 this.declared.read.themes = themes;
-                this.declared.read.icon_packs = packs;
+                this.declared.read.icon_packs = Some(packs);
                 cx.notify();
             })
             .ok();
@@ -491,7 +492,7 @@ impl Settings {
     fn stackable(&self, stack: Stack) -> &[String] {
         match stack {
             Stack::Layers => &self.themes,
-            Stack::IconPacks => &self.declared.read.icon_packs,
+            Stack::IconPacks => self.declared.read.icon_packs.as_deref().unwrap_or_default(),
         }
     }
 
@@ -785,7 +786,7 @@ impl Settings {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let packs = &self.declared.read.icon_packs;
+        let packs = self.stackable(Stack::IconPacks);
         let titles: Vec<SharedString> = packs.iter().cloned().map(SharedString::from).collect();
         self.stack_card(Stack::IconPacks, config, &titles, &|_| true, window, cx)
     }
@@ -837,7 +838,15 @@ impl Settings {
         }
         let texts = stack.texts();
         let section = card(&theme, language.say(texts.title));
+        // What can be put on it may not be known yet.
+        let known = match stack {
+            Stack::Layers => true,
+            Stack::IconPacks => self.declared.read.icon_packs.is_some(),
+        };
         if stacked.is_empty() && offers.is_empty() {
+            if !known {
+                return section.into_any_element();
+            }
             let lacking = match texts.nothing {
                 Lacking::Note(said) => note(&theme, language.say(said)).into_any_element(),
                 Lacking::Market(kind) => {
