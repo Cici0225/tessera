@@ -1361,7 +1361,7 @@ fn round_button(
         .justify_center()
         .rounded(theme.shape.full)
         .text_color(color)
-        .instant_states(gpui::transparent_black(), theme.colors.on_surface)
+        .instant_states(gpui::transparent_black(), color)
         .child(icon(theme, glyph))
 }
 
