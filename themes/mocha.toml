@@ -3,6 +3,7 @@
 # install it from the marketplace, or write `theme = "mocha"` at the top
 # of config.toml. Its wallpaper is registry/wallpapers/mocha.jpg.
 
+name = "Mocha"
 seed = "#d9a066"
 scheme = "dark"
 

@@ -3,6 +3,7 @@
 # install it from the marketplace, or write `theme = "aurora"` at the top
 # of config.toml. Its wallpaper is registry/wallpapers/aurora.jpg.
 
+name = "Aurora"
 seed = "#5ef2c8"
 scheme = "dark"
 

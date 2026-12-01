@@ -40,8 +40,7 @@ use crate::panel::Arranging;
 use crate::platform::{AppWindow, ScreenEdge, program_name};
 use crate::popup::Popups;
 use crate::shell::Shell;
-use crate::theme::WALLPAPER_THEME;
-use crate::theme::{ACCENT_THEME, Theme};
+use crate::theme::{ACCENT_THEME, BUILTIN_THEME, Theme, WALLPAPER_THEME, theme_name};
 use crate::ui::focus::{self, KeyboardStop, Stops};
 use crate::ui::{Pick, choice_row, icon, segment, state_layer, switch, text_width};
 use choose::Offer;
@@ -1108,6 +1107,43 @@ fn serves_another(program: &Path) -> bool {
     name == "explorer" || name.ends_with("webhelper")
 }
 
+/// The themes there are to choose, by the names of their files, and what
+/// each calls itself.
+#[derive(Default)]
+struct ThemeFiles {
+    /// The names of the files, in order, those of the colors of Windows
+    /// and of the wallpaper first.
+    ids: Vec<String>,
+    names: HashMap<String, SharedString>,
+}
+
+impl ThemeFiles {
+    /// The themes of the themes directory now. It reads every file.
+    fn read() -> Self {
+        let ids = themes();
+        let names = { ids.iter() }
+            .filter_map(|id| Some((id.clone(), theme_name(id)?.into())))
+            .collect();
+        Self { ids, names }
+    }
+
+    /// What the theme `id` is called: the themes Tessera makes in
+    /// `language`, any other by the name its file gives, else by the name
+    /// of its file.
+    fn title(&self, id: &str, language: Language) -> SharedString {
+        match id {
+            BUILTIN_THEME => language.say("Built-in").into(),
+            ACCENT_THEME => language.say("Windows accent").into(),
+            WALLPAPER_THEME => language.say("Wallpaper colors").into(),
+            _ => self
+                .names
+                .get(id)
+                .cloned()
+                .unwrap_or_else(|| SharedString::new(id)),
+        }
+    }
+}
+
 /// The names of the theme files, in order.
 fn themes() -> Vec<String> {
     let entries = config_dir()
@@ -1131,18 +1167,6 @@ fn themes() -> Vec<String> {
     // So are those of the wallpaper.
     names.insert(1, WALLPAPER_THEME.to_owned());
     names
-}
-
-/// What the chip of the theme `name` says.
-fn theme_title(name: &str, language: Language) -> SharedString {
-    if name == WALLPAPER_THEME {
-        return language.say("Wallpaper colors").into();
-    }
-    if name == ACCENT_THEME {
-        language.say("Windows accent").into()
-    } else {
-        SharedString::new(name)
-    }
 }
 
 /// The moment the answers of a [`Kind::Moment`] are shown writing: a
@@ -1196,7 +1220,7 @@ pub struct Settings {
     /// What the programs pinned or running are called, by their paths,
     /// read once for each as they are first listed.
     program_names: HashMap<PathBuf, SharedString>,
-    themes: Vec<String>,
+    themes: ThemeFiles,
     /// The languages there are to choose.
     languages: Vec<Language>,
     /// The widget of a bar that is being dragged.
@@ -1258,7 +1282,7 @@ impl Settings {
             panels: HashSet::new(),
             running: Vec::new(),
             program_names: HashMap::new(),
-            themes: Vec::new(),
+            themes: ThemeFiles::default(),
             languages: Vec::new(),
             lifted: None,
             adding: None,
@@ -1292,7 +1316,7 @@ impl Settings {
         self.available = registry.names();
         let panels = self.available.iter();
         self.panels = panels.filter(|id| registry.is_panel(id)).cloned().collect();
-        self.themes = themes();
+        self.themes = ThemeFiles::read();
         self.languages = Language::installed();
         let mut popups = cx.global::<WidgetRegistry>().popup_names();
         let own = self.config.iter().flat_map(|config| &config.popups);
@@ -1417,7 +1441,7 @@ impl Settings {
                 // or one no more.
                 if let Ok(market) = market.clone().downcast::<Marketplace>() {
                     let changed = |this: &mut Self, _, _: &Changed, cx: &mut Context<Self>| {
-                        this.themes = themes();
+                        this.themes = ThemeFiles::read();
                         this.read_declared(cx);
                         cx.notify();
                     };
@@ -1610,7 +1634,7 @@ impl Settings {
                 }
             }
             Control::Theme(choice) => {
-                let theme = choice.and_then(|index| self.themes.get(index).cloned());
+                let theme = choice.and_then(|index| self.themes.ids.get(index).cloned());
                 if choice.is_some() && theme.is_none() {
                     return;
                 }
@@ -2229,22 +2253,23 @@ impl Settings {
         let mut choices = vec![self.control(
             Control::Theme(None),
             Face::Chip {
-                text: language.say("Built-in").into(),
+                text: self.themes.title(BUILTIN_THEME, language),
                 selected: current.is_none(),
             },
             window,
             cx,
         )];
-        for index in 0..self.themes.len() {
+        for index in 0..self.themes.ids.len() {
+            let id = &self.themes.ids[index];
             let face = Face::Chip {
-                text: theme_title(&self.themes[index], language),
-                selected: current == Some(self.themes[index].as_str()),
+                text: self.themes.title(id, language),
+                selected: current == Some(id.as_str()),
             };
             choices.push(self.control(Control::Theme(Some(index)), face, window, cx));
         }
         card(&theme, language.say("Theme"))
             .child(wrap(&theme).children(choices))
-            .children((self.themes.len() == 1).then(|| {
+            .children((self.themes.ids.len() == 1).then(|| {
                 note(
                     &theme,
                     language.say("Theme files are looked for in the themes directory of the configuration directory."),

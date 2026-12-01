@@ -3,6 +3,7 @@
 # install it from the marketplace, or write `theme = "oled"` at the top
 # of config.toml. Its wallpaper is registry/wallpapers/oled.jpg.
 
+name = "OLED"
 seed = "#ffffff"
 scheme = "dark"
 

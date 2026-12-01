@@ -5,6 +5,7 @@ A theme is a TOML file in the `themes` directory of the configuration directory 
 ## The file
 
 ```toml
+name = "Glacier"     # what the settings call it; the name of the file where it gives none
 seed = "#3fd0e8"     # a color every color role is derived from; "accent" or "wallpaper" follow Windows
 scheme = "dark"      # "dark", "light" or "system"; dark where no theme says
 

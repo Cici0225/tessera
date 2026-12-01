@@ -3,6 +3,7 @@
 # install it from the marketplace, or write `theme = "ember"` at the top
 # of config.toml. Its wallpaper is registry/wallpapers/ember.jpg.
 
+name = "Ember"
 seed = "#ff7a2f"
 scheme = "dark"
 

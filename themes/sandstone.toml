@@ -3,6 +3,7 @@
 # install it from the marketplace, or write `theme = "sandstone"` at the top
 # of config.toml. Its wallpaper is registry/wallpapers/sandstone.jpg.
 
+name = "Sandstone"
 seed = "#c0612b"
 scheme = "light"
 

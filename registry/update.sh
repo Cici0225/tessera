@@ -45,10 +45,12 @@ preview() {
     fi
 }
 
+# A theme of themes/, by the `name` it gives itself.
 theme() {
-    id=$1 name=$2 version=$3 description=$4
+    id=$1 version=$2 description=$3
     mkdir -p registry/themes
     tr -d '\r' < "themes/$id.toml" > "registry/themes/$id.toml"
+    name=$(sed -n 's/^name = "\(.*\)"/\1/p' "registry/themes/$id.toml" | head -n 1)
     cat <<END
 
 [[theme]]
@@ -166,51 +168,51 @@ END
     offer breaks "Eye breaks" \
         "Reminders to look away from the screen for a moment, every twenty minutes unless set otherwise."
     offer system-monitor "System monitor" "An example of the interface 0.4: the processor and the memory in the bar; the network, the battery, what plays and the open windows in a popup; sys in the launcher."
-    theme void "Void" 1.1.0 \
+    theme void 1.1.1 \
         "Flat bars without fields behind the widgets, small and quiet, after the desktops of tiling window managers."
-    theme expressive "Expressive" 1.1.0 \
+    theme expressive 1.1.1 \
         "Larger, rounder and livelier than what is built in."
-    theme compact "Compact" 1.1.0 \
+    theme compact 1.1.1 \
         "Small, square and calm; nothing overshoots."
-    theme aurora "Aurora" 1.0.0 \
+    theme aurora 1.0.1 \
         "Night teal and violet, after northern lights over a frozen fjord."
-    theme sakura "Sakura" 1.1.0 \
+    theme sakura 1.1.1 \
         "Soft blossom pinks on cream, light and round, with a gentle bounce."
-    theme synthwave "Synthwave" 1.0.0 \
+    theme synthwave 1.0.1 \
         "Neon pink and electric cyan on a deep purple night."
-    theme ember "Ember" 1.1.0 \
+    theme ember 1.1.1 \
         "Warm charcoal with glowing orange, like coals after the fire."
-    theme glacier "Glacier" 1.1.0 \
+    theme glacier 1.1.1 \
         "Crisp ice blues on white; light, tidy and calm."
-    theme forest "Forest" 1.1.0 \
+    theme forest 1.1.1 \
         "Deep moss greens and misty light from an old-growth wood."
-    theme paper "Paper" 1.1.0 \
+    theme paper 1.1.1 \
         "Ink on warm paper. Flat bars, square-ish shapes, no fuss."
-    theme oled "OLED" 1.0.0 \
+    theme oled 1.0.1 \
         "True black and white for OLED panels: flat, small and still."
-    theme ocean "Ocean" 1.1.0 \
+    theme ocean 1.1.1 \
         "Navy depths and aqua light from beneath the waves."
-    theme lilac "Lilac" 1.1.0 \
+    theme lilac 1.1.1 \
         "Lavender fields at golden hour, pastel and airy."
-    theme terminal "Terminal" 1.0.0 \
+    theme terminal 1.0.1 \
         "Phosphor green on black in a monospaced font; for those who live in a shell."
-    theme sunset "Sunset" 1.0.0 \
+    theme sunset 1.0.1 \
         "Dusk over the dunes: burning orange under a purple sky."
-    theme mocha "Mocha" 1.0.0 \
+    theme mocha 1.0.1 \
         "Coffee browns and caramel; cosy and easy on the eyes."
-    theme citrus "Citrus" 1.0.0 \
+    theme citrus 1.0.1 \
         "Lemon and lime on a sunny cream; playful and bright."
-    theme nebula "Nebula" 1.1.0 \
+    theme nebula 1.1.1 \
         "Magenta and indigo clouds of a distant nebula."
-    theme sandstone "Sandstone" 1.0.0 \
+    theme sandstone 1.0.1 \
         "Terracotta and sand from a sunlit canyon; warm and light."
-    theme contrast "High Contrast" 1.0.0 \
+    theme contrast 1.0.1 \
         "Black and signal yellow at the highest contrast, for clear reading."
-    theme arcade "Arcade" 1.0.0 \
+    theme arcade 1.0.1 \
         "Square pixels, red neon and teal: an evening at the arcade."
-    theme dense "Dense" 1.0.0 \
+    theme dense 1.0.1 \
         "A layer: less space between and inside things and smaller bars and dock, over any theme."
-    theme round "Round" 1.0.0 \
+    theme round 1.0.1 \
         "A layer: rounder corners over any theme, and nothing else."
     offer_icon_pack line "Line" 1.0.0 \
         "Thin line icons in the colors of the theme for common programs and kinds of files."

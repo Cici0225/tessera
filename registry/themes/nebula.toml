@@ -3,6 +3,7 @@
 # install it from the marketplace, or write `theme = "nebula"` at the top
 # of config.toml. Its wallpaper is registry/wallpapers/nebula.jpg.
 
+name = "Nebula"
 seed = "#d16bff"
 scheme = "dark"
 

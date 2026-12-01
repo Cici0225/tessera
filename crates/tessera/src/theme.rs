@@ -10,7 +10,7 @@ use anyhow::bail;
 use gpui::{Global, Hsla, Pixels, px, rgb};
 use serde::Deserialize;
 
-use crate::config::{Config, read_user_file, theme_file};
+use crate::config::{Config, config_dir, read_user_file, theme_file};
 use crate::motion::SpringSpec;
 use crate::options::{Kind, OptionDecl, OptionSet, UNSET, text_of};
 use crate::platform::{accent_color, light_mode};
@@ -559,6 +559,14 @@ pub fn declared_settings(name: &str) -> Option<(OptionSet, Vec<String>)> {
     source(name).map(|file| file.declared())
 }
 
+/// What the theme of the file `name` calls itself, where the file gives
+/// a name. It reads the file, which a theme that cannot be used is
+/// reported for when it is applied, not here.
+pub fn theme_name(name: &str) -> Option<String> {
+    let text = std::fs::read_to_string(config_dir()?.join(theme_file(name))).ok()?;
+    toml::from_str::<ThemeFile>(&text).ok()?.name
+}
+
 /// What the theme `name` is made of: the built-in theme and the themes of
 /// the colors of Windows and of the wallpaper are made here, any other is
 /// read from its file. One that cannot be read is reported and `None`.
@@ -763,6 +771,9 @@ impl Theme {
 #[derive(Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ThemeFile {
+    /// What the theme is called in the settings, such as `Compact`; the
+    /// name of its file where it gives none.
+    name: Option<String>,
     /// A color, `#rrggbb`, to derive every role from, or `accent` for the
     /// accent color of Windows. The roles of `colors` are applied over it.
     seed: Option<String>,
@@ -1482,6 +1493,7 @@ mod tests {
             Theme::check(text).unwrap_or_else(|error| panic!("{name}: {error:#}"));
             let file: ThemeFile = toml::from_str(text).unwrap();
             assert!(file.declared().1.is_empty(), "{name}");
+            assert!(file.name.is_some(), "{name} gives no name");
         }
     }
 
