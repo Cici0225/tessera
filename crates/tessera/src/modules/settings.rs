@@ -9,6 +9,7 @@
 
 mod choose;
 mod controls;
+mod key_list;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
@@ -22,27 +23,27 @@ use gpui::{
 };
 
 use crate::config::edit::{CardLength, ConfigFile, DEEDS, LAYOUTS, Place, Slot};
-use crate::config::{Config, Displays, Hiding, KeyConfig, SurfaceConfig, WidgetSpec, config_dir};
+use crate::config::{Config, Displays, Hiding, SurfaceConfig, WidgetSpec, config_dir};
 use crate::desk::{CardConfig, Corner};
 use crate::flyout::FlyoutPlace;
 use crate::i18n::Language;
 use crate::icons::AppIcons;
-use crate::keys::{HELD, KEYS, Press, key_label};
+use crate::keys::Shortcuts;
 use crate::module::{Module, WidgetRegistry};
 use crate::modules::marketplace::{Changed, Marketplace};
 use crate::motion::{Interaction, Spring, mix, staggered};
 use crate::options::OptionDecl;
 use crate::panel::Arranging;
-use crate::platform::{AppWindow, Modifiers, ScreenEdge};
+use crate::platform::{AppWindow, ScreenEdge};
 use crate::popup::Popups;
 use crate::shell::Shell;
 use crate::theme::WALLPAPER_THEME;
 use crate::theme::{ACCENT_THEME, Theme};
-use crate::tiling::TileLayout;
 use crate::ui::focus::{self, KeyboardStop, Stops};
 use crate::ui::{Pick, choice_row, icon, segment, state_layer, switch, text_width};
 use choose::Offer;
 use controls::{DeclaredState, Deed, Owner, RowKey};
+use key_list::{Keys, Recording, deed_of};
 
 /// The directory of the configuration directory that holds theme files.
 const THEMES_DIRECTORY: &str = "themes";
@@ -750,14 +751,11 @@ enum Control {
     Pin(usize),
     /// Counts the theme files; `None` is the built-in theme.
     Theme(Option<usize>),
-    /// Adds a key combination.
-    NewKey,
+    /// Records the keys of the combination at this place, or of a new
+    /// one, or stops recording them.
+    Record(Option<usize>),
     /// Counts the key combinations.
     DropKey(usize),
-    /// Holds this one of the keys to hold for a combination, or lets it go.
-    KeyHeld(usize, usize),
-    /// Ends a combination with the key at this place of the list.
-    KeyPick(usize, usize),
     /// Has a combination do this one of the deeds.
     KeyDeed(usize, usize),
     /// Gives the deed of a combination this one of its answers.
@@ -828,70 +826,6 @@ impl Stack {
     }
 }
 
-/// The deeds of a key combination as they are shown, in the order of
-/// [`DEEDS`], and then an action, which `DEEDS` has not. The last two are
-/// not chosen here: they are texts written by hand.
-const DEED_TITLES: [&str; 8] = [
-    "Popup", "Tiling", "Focus", "Move", "Windows", "Dock", "Program", "Action",
-];
-const DEED_RUN: usize = 6;
-const DEED_ACTION: usize = 7;
-const SIDES: [&str; 4] = ["left", "right", "up", "down"];
-
-/// Which of [`DEED_TITLES`] a key combination does, and with what. An
-/// action is shown as its name and `arg`; a folder of the file manager as
-/// the action `files` it is the same as.
-fn deed_of(key: &KeyConfig) -> Option<(usize, String)> {
-    let run = key.run.as_ref().map(|run| run.join(" "));
-    let dock = key.dock.map(|number| number.to_string());
-    let action = match (&key.action, &key.files) {
-        (Some(name), _) => Some(name.clone()),
-        (None, Some(_)) => Some("files".to_owned()),
-        (None, None) => None,
-    };
-    let arg = key
-        .arg
-        .as_ref()
-        .or(key.files.as_ref().filter(|_| key.action.is_none()));
-    let action = action.map(|name| match arg {
-        Some(arg) => format!("{name} {arg}"),
-        None => name,
-    });
-    let deeds = [
-        &key.popup,
-        &key.tiling,
-        &key.focus,
-        &key.carry,
-        &key.switch,
-        &dock,
-        &run,
-        &action,
-    ];
-    let mut deeds = deeds.into_iter().enumerate();
-    deeds.find_map(|(kind, deed)| Some((kind, deed.clone()?)))
-}
-
-/// What the answer `answer` of a deed is called.
-fn answer_title(answer: &str, language: Language) -> SharedString {
-    let title = match answer {
-        "next" => "Next",
-        "off" => "Off",
-        "previous" => "Previous",
-        "left" => "Left",
-        "right" => "Right",
-        "up" => "Up",
-        "down" => "Down",
-        _ => {
-            let named = |layout: &&TileLayout| layout.name().eq_ignore_ascii_case(answer);
-            match TileLayout::ALL.iter().find(named) {
-                Some(layout) => layout.name(),
-                None => return SharedString::new(answer),
-            }
-        }
-    };
-    language.say(title).into()
-}
-
 /// A line of a card: what is chosen, and the chooser.
 fn line(theme: &Theme, title: &'static str, chooser: impl IntoElement) -> gpui::Div {
     let label = div()
@@ -940,8 +874,6 @@ enum Menu {
     Deed(usize),
     /// What that deed is done with.
     Answer(usize),
-    /// The key the combination at this place ends with.
-    Key(usize),
     /// When the surface at this place hides.
     Hiding(usize),
     /// The corner the card of the desktop at this place stands at.
@@ -967,6 +899,8 @@ enum Face {
     Item { text: SharedString, chosen: bool },
     /// A place of the grid that chooses a place of the screen.
     Cell { chosen: bool },
+    /// The field that shows the keys of a combination.
+    Keys(Keys),
 }
 
 /// What the widgets of Tessera are called, by the names a layout has for
@@ -1207,6 +1141,13 @@ pub struct Settings {
     startup: Option<AnyView>,
     /// What extensions and themes declare can be set, and their controls.
     declared: DeclaredState,
+    /// The key combination being recorded, if one is.
+    recording: Option<Recording>,
+    /// Shows again why a combination does nothing once that changes.
+    _troubles: Subscription,
+    /// Stops recording keys once the window is left; made with
+    /// `_focus_lost`.
+    _left: Option<Subscription>,
 }
 
 impl Settings {
@@ -1244,6 +1185,9 @@ impl Settings {
             stops: Stops::default(),
             startup: None,
             declared: DeclaredState::new(),
+            recording: None,
+            _troubles: cx.observe_global::<Shortcuts>(|_, cx| cx.notify()),
+            _left: None,
         };
         match ConfigFile::open().and_then(|file| Ok((file.config()?, file.table()))) {
             Ok((config, table)) => this.hold(config, table),
@@ -1396,6 +1340,10 @@ impl Settings {
         if self.unfolded.as_ref().is_some_and(|open| open != control) {
             self.unfolded = None;
         }
+        // So does anything else that is pressed to keys being recorded.
+        if !matches!(control, Control::Record(_)) {
+            self.stop_recording();
+        }
         if self.act_declared(control, cx) {
             return;
         }
@@ -1532,45 +1480,8 @@ impl Settings {
                 pins.push(plain(program));
                 self.change(cx, |file| file.set_pinned(&pins));
             }
-            Control::NewKey => {
-                let keys = self.config.iter().flat_map(|config| &config.keys);
-                let taken: Vec<Press> = keys.filter_map(|key| Press::parse(&key.press)).collect();
-                let held = Modifiers {
-                    control: true,
-                    alt: true,
-                    ..Modifiers::default()
-                };
-                let letters = KEYS.iter().map(|key| Press {
-                    held,
-                    key: (*key).to_owned(),
-                });
-                let free = letters.into_iter().find(|press| !taken.contains(press));
-                if let Some(press) = free.and_then(|press| press.written()) {
-                    self.change(cx, |file| file.add_hotkey(&press));
-                }
-            }
+            Control::Record(of) => self.record(of, cx),
             Control::DropKey(key) => self.change(cx, |file| file.remove_hotkey(key)),
-            Control::KeyHeld(key, which) => {
-                let mut press = self.press(key);
-                let Some(held) = press.held_mut(which) else {
-                    return;
-                };
-                *held = !*held;
-                // The last key held stays: without one it is no combination.
-                if let Some(press) = press.written() {
-                    self.change(cx, |file| file.set_hotkey_press(key, &press));
-                }
-            }
-            Control::KeyPick(key, at) => {
-                let mut press = self.press(key);
-                let Some(name) = KEYS.get(at) else {
-                    return;
-                };
-                press.key = (*name).to_owned();
-                if let Some(press) = press.written() {
-                    self.change(cx, |file| file.set_hotkey_press(key, &press));
-                }
-            }
             Control::KeyDeed(key, kind) => {
                 let first = self.answers(kind).into_iter().next();
                 if let (Some(deed), Some(answer)) = (DEEDS.get(kind), first) {
@@ -1673,6 +1584,7 @@ impl Settings {
                 theme.colors.surface_container_highest,
                 state,
             )),
+            Face::Keys(keys) => key_list::keys_field(&theme, keys, state),
         };
         let action = control.clone();
         let button = button.id(SharedString::from(format!("{control:?}")));
@@ -2136,152 +2048,6 @@ impl Settings {
             .into_any_element()
     }
 
-    /// What the key combination at `key` presses; Ctrl and the first key
-    /// where the file has none that can be held.
-    fn press(&self, key: usize) -> Press {
-        let keys = self.config.as_ref().map(|config| &config.keys);
-        let press = keys.and_then(|keys| Press::parse(&keys.get(key)?.press));
-        press.unwrap_or_else(|| Press {
-            held: Modifiers::default(),
-            key: KEYS[0].to_owned(),
-        })
-    }
-
-    /// What the deed at `kind` of [`DEEDS`] can be done with, as the file
-    /// writes it. A program is not among it: it is a text.
-    fn answers(&self, kind: usize) -> Vec<String> {
-        let layouts = TileLayout::ALL.iter();
-        let layouts = layouts.map(|layout| layout.name().to_ascii_lowercase());
-        match DEEDS.get(kind) {
-            Some(&"popup") => self.popups.clone(),
-            Some(&"tiling") => { ["next", "off"].map(str::to_owned).into_iter() }
-                .chain(layouts)
-                .collect(),
-            Some(&"focus" | &"move") => SIDES.map(str::to_owned).to_vec(),
-            Some(&"switch") => ["next", "previous"].map(str::to_owned).to_vec(),
-            Some(&"dock") => (1..=9).map(|number| number.to_string()).collect(),
-            _ => Vec::new(),
-        }
-    }
-
-    /// What the key combinations are, and the button that adds one.
-    fn keys(&mut self, config: &Config, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let theme = *cx.global::<Theme>();
-        let language = Language::of(cx);
-        let about = "Key combinations Tessera answers wherever they are pressed. One that Windows or another program holds does nothing and is reported as a problem.";
-        let face = Face::Chip {
-            text: language.say("Add a key").into(),
-            selected: true,
-        };
-        let add = self.control(Control::NewKey, face, window, cx);
-        let none = config.keys.is_empty();
-        let none = none.then(|| note(&theme, language.say("No key combination is set.")));
-        card(&theme, language.say("Keys"))
-            .child(note(&theme, language.say(about)))
-            .children(none)
-            .child(div().flex().child(add))
-            .into_any_element()
-    }
-
-    /// A key combination: the keys held, the key pressed, and what it does.
-    fn key_card(
-        &mut self,
-        index: usize,
-        key: &KeyConfig,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let theme = *cx.global::<Theme>();
-        let language = Language::of(cx);
-        let press = Press::parse(&key.press);
-        // A combination that cannot be held is shown as the file has it.
-        let title = { press.as_ref() }.map_or_else(|| key.press.clone(), Press::shown);
-        let mut section = card(&theme, title);
-
-        let mut held = Vec::new();
-        for (which, name) in HELD.into_iter().enumerate() {
-            let mut pressed = press.clone();
-            let is_held = pressed.as_mut().and_then(|press| press.held_mut(which));
-            let face = Face::Chip {
-                text: name.into(),
-                selected: is_held.is_some_and(|held| *held),
-            };
-            held.push(self.control(Control::KeyHeld(index, which), face, window, cx));
-        }
-        let held = wrap(&theme).justify_end().children(held);
-        section = section.child(line(&theme, language.say("Held"), held));
-
-        let now = press.as_ref().map(|press| press.key.as_str());
-        let offers = { KEYS.iter().copied().enumerate() }
-            .map(|(at, key)| Offer {
-                text: key_label(key).into(),
-                control: Control::KeyPick(index, at),
-                chosen: now == Some(key),
-            })
-            .collect();
-        let room = self.room_beside(language.say("Key"), Across::Page, &theme, window);
-        let pick = self.one_of(Control::Menu(Menu::Key(index)), offers, room, window, cx);
-        section = section.child(line(&theme, language.say("Key"), pick));
-
-        let deed = deed_of(key);
-        let kind = deed.as_ref().map(|(kind, _)| *kind);
-        // A program and an action are shown where the file has one and not
-        // offered.
-        let offers: Vec<Offer> = { DEED_TITLES.into_iter().enumerate() }
-            .filter(|&(at, _)| (at != DEED_RUN && at != DEED_ACTION) || kind == Some(at))
-            .map(|(at, title)| Offer {
-                text: language.say(title).into(),
-                control: Control::KeyDeed(index, at),
-                chosen: kind == Some(at),
-            })
-            .collect();
-        let room = self.room_beside(language.say("Does"), Across::Page, &theme, window);
-        // What the deed is done with has the room the deed leaves.
-        let deed_width = self.opener_width(&choose::shown(&offers), &theme, window);
-        let room_with = room - deed_width - theme.spacing.tiny;
-        let deeds = self.one_of(Control::Menu(Menu::Deed(index)), offers, room, window, cx);
-        let by_hand = deed
-            .as_ref()
-            .filter(|(kind, _)| *kind == DEED_RUN || *kind == DEED_ACTION);
-        // What the deed is done with stands beside it.
-        let with = deed
-            .as_ref()
-            .filter(|_| by_hand.is_none())
-            .map(|(kind, value)| {
-                let offers = { self.answers(*kind).into_iter().enumerate() }
-                    .map(|(at, answer)| Offer {
-                        text: answer_title(&answer, language),
-                        control: Control::KeyValue(index, at),
-                        chosen: answer == *value,
-                    })
-                    .collect();
-                let menu = Control::Menu(Menu::Answer(index));
-                self.one_of(menu, offers, room_with, window, cx)
-            });
-        let does = { div().flex().items_center().gap(theme.spacing.tiny) }
-            .child(deeds)
-            .children(with);
-        section = section.child(line(&theme, language.say("Does"), does));
-        if let Some((kind, value)) = by_hand {
-            let by_hand = match *kind {
-                DEED_RUN => "The program is written in the file by hand.",
-                _ => "The action is written in the file by hand.",
-            };
-            section = section
-                .child(div().child(SharedString::new(value.clone())))
-                .child(note(&theme, language.say(by_hand)));
-        }
-
-        let face = Face::Chip {
-            text: language.say("Remove the key").into(),
-            selected: false,
-        };
-        let remove = self.control(Control::DropKey(index), face, window, cx);
-        section
-            .child(div().flex().justify_end().child(remove))
-            .into_any_element()
-    }
-
     fn pins(&mut self, pins: &[String], window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let theme = *cx.global::<Theme>();
         let language = Language::of(cx);
@@ -2431,8 +2197,7 @@ impl Settings {
     }
 
     /// How wide what stands beside `label` on a line of a card standing
-    /// `across` the page may be. The page is as wide as it was laid out
-    /// last; before that, it is taken to fill the window beside the rail.
+    /// `across` the page may be.
     fn room_beside(
         &self,
         label: impl Into<SharedString>,
@@ -2440,6 +2205,20 @@ impl Settings {
         theme: &Theme,
         window: &Window,
     ) -> Pixels {
+        let typography = theme.typography;
+        let label = text_width(
+            &label.into(),
+            typography.family,
+            typography.label_size,
+            window,
+        );
+        self.room_in(across, theme, window) - label - theme.spacing.small
+    }
+
+    /// How wide what a card standing `across` the page holds may be. The
+    /// page is as wide as it was laid out last; before that, it is taken
+    /// to fill the window beside the rail.
+    fn room_in(&self, across: Across, theme: &Theme, window: &Window) -> Pixels {
         let laid = self.declared.scroll.bounds().size.width;
         let page = if laid > px(0.) {
             laid
@@ -2450,14 +2229,7 @@ impl Settings {
             Across::Page => page,
             Across::Column => (page - theme.spacing.medium) / 2.,
         };
-        let typography = theme.typography;
-        let label = text_width(
-            &label.into(),
-            typography.family,
-            typography.label_size,
-            window,
-        );
-        card - theme.spacing.medium * 2. - label - theme.spacing.small
+        card - theme.spacing.medium * 2.
     }
 
     /// What chooses the setting at `index`.
@@ -2754,12 +2526,7 @@ impl Settings {
                         .into_any_element()
                 }
             }),
-            Section::Keys => {
-                wide.push(self.keys(config, window, cx));
-                for (index, key) in config.keys.iter().enumerate() {
-                    wide.push(self.key_card(index, key, window, cx));
-                }
-            }
+            Section::Keys => wide.push(self.keys(&config.keys, window, cx)),
             Section::Themes => {
                 wide.push(self.themes(config.theme.as_deref(), window, cx));
                 let first = usize::from(self.failure.is_some()) + wide.len();
@@ -2902,6 +2669,12 @@ impl Render for Settings {
         if self._focus_lost.is_none() {
             let lost = cx.on_focus_lost(window, |this, window, _| window.focus(&this.focus));
             self._focus_lost = Some(lost);
+            let left = cx.observe_window_activation(window, |this, window, cx| {
+                if !window.is_window_active() && this.stop_recording() {
+                    cx.notify();
+                }
+            });
+            self._left = Some(left);
             // Where the settings are a card of the desktop, the desktop
             // keeps the keyboard.
             if window.focused(cx).is_none() {
@@ -2931,32 +2704,6 @@ impl Render for Settings {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_key_that_names_an_action_is_shown_as_doing_it() {
-        let mut key = KeyConfig {
-            action: Some("desktop".to_owned()),
-            arg: Some("minimize".to_owned()),
-            ..KeyConfig::default()
-        };
-        assert_eq!(
-            deed_of(&key),
-            Some((DEED_ACTION, "desktop minimize".to_owned()))
-        );
-        key.arg = None;
-        assert_eq!(deed_of(&key), Some((DEED_ACTION, "desktop".to_owned())));
-        let folder = KeyConfig {
-            files: Some("~".to_owned()),
-            ..KeyConfig::default()
-        };
-        assert_eq!(deed_of(&folder), Some((DEED_ACTION, "files ~".to_owned())));
-        let popup = KeyConfig {
-            popup: Some("launcher".to_owned()),
-            ..KeyConfig::default()
-        };
-        assert_eq!(deed_of(&popup), Some((0, "launcher".to_owned())));
-        assert_eq!(DEED_TITLES[DEED_ACTION], "Action");
-    }
 
     #[test]
     fn a_widget_is_called_by_what_it_shows_or_by_its_extension() {

@@ -23,95 +23,8 @@ use crate::switcher::Switcher;
 use crate::tiling::{Tiler, TilingCommand, Toward, parse_command};
 use crate::workspaces::Workspaces;
 
-/// The keys a combination ends with, as the configuration names them;
-/// [`Hotkey::parse`] knows each of them.
-pub const KEYS: &[&str] = &[
-    "a",
-    "b",
-    "c",
-    "d",
-    "e",
-    "f",
-    "g",
-    "h",
-    "i",
-    "j",
-    "k",
-    "l",
-    "m",
-    "n",
-    "o",
-    "p",
-    "q",
-    "r",
-    "s",
-    "t",
-    "u",
-    "v",
-    "w",
-    "x",
-    "y",
-    "z",
-    "0",
-    "1",
-    "2",
-    "3",
-    "4",
-    "5",
-    "6",
-    "7",
-    "8",
-    "9",
-    "f1",
-    "f2",
-    "f3",
-    "f4",
-    "f5",
-    "f6",
-    "f7",
-    "f8",
-    "f9",
-    "f10",
-    "f11",
-    "f12",
-    "space",
-    "tab",
-    "enter",
-    "left",
-    "up",
-    "right",
-    "down",
-    "home",
-    "end",
-    "pageup",
-    "pagedown",
-    "insert",
-    "delete",
-    "backspace",
-    "escape",
-    "pause",
-    "printscreen",
-    "period",
-    "comma",
-    "plus",
-    "minus",
-    "backquote",
-    "f13",
-    "f14",
-    "f15",
-    "f16",
-    "f17",
-    "f18",
-    "f19",
-    "f20",
-    "f21",
-    "f22",
-    "f23",
-    "f24",
-];
-
 /// The keys to hold, as they are shown, in the order they are written in.
-pub const HELD: [&str; 4] = ["Ctrl", "Alt", "Shift", "Win"];
+const HELD: [&str; 4] = ["Ctrl", "Alt", "Shift", "Win"];
 
 /// A key combination taken apart: the keys held and the key pressed.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -130,18 +43,6 @@ impl Press {
             held: Modifiers::parse(held)?,
             key: key.trim().to_ascii_lowercase(),
         })
-    }
-
-    /// Whether the key of [`HELD`] at `which` is held, to be changed.
-    pub fn held_mut(&mut self, which: usize) -> Option<&mut bool> {
-        let held = &mut self.held;
-        let keys = [
-            &mut held.control,
-            &mut held.alt,
-            &mut held.shift,
-            &mut held.windows,
-        ];
-        keys.into_iter().nth(which)
     }
 
     fn held(&self) -> impl Iterator<Item = usize> {
@@ -164,11 +65,11 @@ impl Press {
         Some(names.join("+"))
     }
 
-    /// The combination as it is shown.
-    pub fn shown(&self) -> String {
+    /// What stands on each of the keys, those held first.
+    pub fn caps(&self) -> Vec<String> {
         let mut names: Vec<String> = self.held().map(|which| HELD[which].to_owned()).collect();
         names.push(key_label(&self.key));
-        names.join(" + ")
+        names
     }
 }
 
@@ -438,6 +339,50 @@ pub struct Shortcuts {
     config: Vec<KeyConfig>,
     /// What each entry does; `None` for one that cannot be used.
     deeds: Vec<Option<Deed>>,
+    /// Why each entry does nothing, if it does nothing.
+    troubles: Vec<Option<KeyTrouble>>,
+}
+
+/// Why a `[[key]]` does nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeyTrouble {
+    /// What it presses is no combination Tessera can hold.
+    Unreadable,
+    /// What it is to do is not understood.
+    UnknownDeed,
+    /// An entry before it presses the same keys.
+    Repeated,
+    /// Windows or another program holds its keys.
+    Held,
+}
+
+/// Why each of `keys` does nothing, where `deeds` are what each does and
+/// `refused` the places of those whose keys another holds.
+fn troubles(
+    keys: &[KeyConfig],
+    deeds: &[Option<Deed>],
+    refused: &[usize],
+) -> Vec<Option<KeyTrouble>> {
+    let presses: Vec<Option<String>> = { keys.iter() }
+        .map(|key| Press::parse(&key.press)?.written())
+        .collect();
+    let used = |index: usize| deeds.get(index).is_some_and(Option::is_some);
+    let trouble = |index: usize| {
+        let Some(press) = &presses[index] else {
+            return Some(KeyTrouble::Unreadable);
+        };
+        if !used(index) {
+            return Some(KeyTrouble::UnknownDeed);
+        }
+        // Windows gives the keys to the first entry that asks for them.
+        let first =
+            (0..index).all(|before| !used(before) || presses[before].as_ref() != Some(press));
+        if !first {
+            return Some(KeyTrouble::Repeated);
+        }
+        refused.contains(&index).then_some(KeyTrouble::Held)
+    };
+    (0..keys.len()).map(trouble).collect()
 }
 
 impl Global for Shortcuts {}
@@ -531,8 +476,9 @@ impl Shortcuts {
         });
         let (taken, refused): (Vec<u32>, Vec<u32>) =
             refused.into_iter().partition(|&id| switches(id));
-        for id in refused {
-            let press = &keys[(id - FIRST) as usize].press;
+        let refused: Vec<usize> = refused.iter().map(|&id| (id - FIRST) as usize).collect();
+        for &index in &refused {
+            let press = &keys[index].press;
             report!("Windows did not give the keys `{press}`: they are held already");
         }
         let taken = hotkeys
@@ -541,7 +487,15 @@ impl Shortcuts {
         if let Err(error) = TakenKeys::set(taken.collect()) {
             report!("the keys Windows keeps to itself stay with it: {error:#}");
         }
-        cx.global_mut::<Self>().deeds = deeds;
+        let this = cx.global_mut::<Self>();
+        this.troubles = troubles(keys, &deeds, &refused);
+        this.deeds = deeds;
+    }
+
+    /// Why the entry at `index` does nothing, if it does nothing: the
+    /// entries of the user come first.
+    pub fn trouble(&self, index: usize) -> Option<KeyTrouble> {
+        self.troubles.get(index).copied().flatten()
     }
 
     /// Configures the entries last configured again, after an action
@@ -623,39 +577,72 @@ mod tests {
 
     #[test]
     fn a_combination_is_taken_apart_and_written_again() {
-        let mut press = Press::parse("Shift + ALT+f5").unwrap();
+        let press = Press::parse("Shift + ALT+f5").unwrap();
         assert_eq!(press.written().as_deref(), Some("alt+shift+f5"));
-        assert_eq!(press.shown(), "Alt + Shift + F5");
-        *press.held_mut(3).unwrap() = true;
-        *press.held_mut(1).unwrap() = false;
-        press.key = "left".to_owned();
+        assert_eq!(press.caps(), ["Alt", "Shift", "F5"]);
+        let press = Press {
+            held: Modifiers::parse("win+shift").unwrap(),
+            key: "left".to_owned(),
+        };
         assert_eq!(press.written().as_deref(), Some("shift+win+left"));
-        assert_eq!(press.shown(), "Shift + Win + \u{2190}");
-        *press.held_mut(2).unwrap() = false;
-        *press.held_mut(3).unwrap() = false;
-        assert_eq!(press.written(), None);
+        assert_eq!(press.caps(), ["Shift", "Win", "\u{2190}"]);
+        let alone = Press {
+            held: Modifiers::default(),
+            ..press
+        };
+        assert_eq!(alone.written(), None);
         assert_eq!(Press::parse("space"), None);
         assert_eq!(Press::parse("ctrl+capslock"), None);
         assert_eq!(Press::parse("ctrl+f25"), None);
     }
 
     #[test]
-    fn every_key_offered_can_be_held() {
-        for key in KEYS {
-            let text = format!("ctrl+{key}");
-            let press = Press::parse(&text).unwrap_or_else(|| panic!("`{key}` is no key"));
-            assert_eq!(press.written(), Some(text));
-        }
+    fn a_key_is_labelled_as_it_is_on_the_keyboard() {
         assert_eq!(key_label("space"), "Space");
         assert_eq!(key_label("a"), "A");
         assert_eq!(key_label("pageup"), "Page Up");
         assert_eq!(key_label("home"), "Home");
         assert_eq!(key_label("period"), ".");
         assert_eq!(key_label("f24"), "F24");
-        let mut seen = std::collections::HashSet::new();
-        assert!(
-            KEYS.iter().all(|key| seen.insert(key)),
-            "a key is offered twice"
+    }
+
+    #[test]
+    fn an_entry_says_why_it_does_nothing() {
+        let entry = |press: &str| KeyConfig {
+            press: press.to_owned(),
+            ..KeyConfig::default()
+        };
+        let keys = [
+            entry("ctrl+alt+a"),
+            entry("ctrl+alt+a"),
+            entry("space"),
+            entry("ctrl+b"),
+            entry("ctrl+c"),
+            entry("ctrl+b"),
+            entry("ctrl+d"),
+        ];
+        let does = Some(Deed::Dock(1));
+        let deeds = [
+            does.clone(),
+            does.clone(),
+            None,
+            None,
+            does.clone(),
+            does.clone(),
+            does,
+        ];
+        assert_eq!(
+            troubles(&keys, &deeds, &[1, 4]),
+            [
+                None,
+                Some(KeyTrouble::Repeated),
+                Some(KeyTrouble::Unreadable),
+                Some(KeyTrouble::UnknownDeed),
+                Some(KeyTrouble::Held),
+                // The entry before it with the same keys does nothing.
+                None,
+                None,
+            ]
         );
     }
 

@@ -265,12 +265,20 @@ short-weekdays = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
 
 # Settings: the key combinations.
 "Keys" = "Tasten"
-"Key combinations Tessera answers wherever they are pressed. One that Windows or another program holds does nothing and is reported as a problem." = "Tastenkombinationen, auf die Tessera überall antwortet. Eine, die Windows oder ein anderes Programm hält, tut nichts und wird als Problem gemeldet."
+"Key combinations Tessera answers wherever they are pressed." = "Tastenkombinationen, auf die Tessera überall antwortet."
 "No key combination is set." = "Keine Tastenkombination festgelegt."
+"Combination" = "Kombination"
+"Press the keys…" = "Tasten drücken…"
+"Hold Ctrl, Alt or Win, then press a key." = "Strg, Alt oder Win halten und eine Taste drücken."
+"Opens" = "Öffnet"
+"Side" = "Seite"
+"Order" = "Reihenfolge"
+"Number" = "Nummer"
+"These are not keys Tessera can hold." = "Diese Tasten kann Tessera nicht belegen."
+"The file asks it for what Tessera does not know." = "Die Datei verlangt etwas, das Tessera nicht kennt."
+"A combination above presses the same keys." = "Eine Kombination weiter oben nutzt dieselben Tasten."
+"Windows, another program or the workspaces hold these keys." = "Windows, ein anderes Programm oder die Arbeitsbereiche belegen diese Tasten."
 "Add a key" = "Tastenkombination hinzufügen"
-"Remove the key" = "Tastenkombination entfernen"
-"Held" = "Gehalten"
-"Key" = "Taste"
 "Does" = "Aktion"
 "Popup" = "Popup"
 "Focus" = "Fokus"
@@ -282,7 +290,6 @@ short-weekdays = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
 "Right" = "Nach rechts"
 "Up" = "Nach oben"
 "Down" = "Nach unten"
-"The program is written in the file by hand." = "Das Programm wird von Hand in die Datei geschrieben."
 "Empty" = "Leer"
 "Tessera keeps no workspaces of its own" = "Tessera führt keine eigenen Arbeitsbereiche"
 "Updating" = "Aktualisierung"
@@ -319,7 +326,6 @@ short-weekdays = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
 
 # Settings: keys that name an action.
 "Action" = "Aktion"
-"The action is written in the file by hand." = "Die Aktion wird von Hand in die Datei geschrieben."
 
 # Tessera as the shell of the session (shell-host).
 "Shell of the session" = "Shell der Sitzung"

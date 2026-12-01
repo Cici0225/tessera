@@ -666,14 +666,37 @@ const RUSSIAN: &[(&str, &str)] = &[
     ),
     ("Keys", "Клавиши"),
     (
-        "Key combinations Tessera answers wherever they are pressed. One that Windows or another program holds does nothing and is reported as a problem.",
-        "Сочетания клавиш, на которые Tessera отвечает, где бы их ни нажали. Сочетание, занятое Windows или другой программой, ничего не делает и попадает в список проблем.",
+        "Key combinations Tessera answers wherever they are pressed.",
+        "Сочетания клавиш, на которые Tessera отвечает, где бы их ни нажали.",
     ),
     ("No key combination is set.", "Сочетаний нет."),
+    ("Combination", "Сочетание"),
+    ("Press the keys…", "Нажмите клавиши…"),
+    (
+        "Hold Ctrl, Alt or Win, then press a key.",
+        "Зажмите Ctrl, Alt или Win и нажмите клавишу.",
+    ),
+    ("Opens", "Открывает"),
+    ("Side", "Сторона"),
+    ("Order", "Порядок"),
+    ("Number", "Номер"),
+    (
+        "These are not keys Tessera can hold.",
+        "Tessera не может занять такие клавиши.",
+    ),
+    (
+        "The file asks it for what Tessera does not know.",
+        "В файле указано то, чего Tessera не знает.",
+    ),
+    (
+        "A combination above presses the same keys.",
+        "Такое же сочетание уже есть выше.",
+    ),
+    (
+        "Windows, another program or the workspaces hold these keys.",
+        "Эти клавиши заняты Windows, другой программой или рабочими столами.",
+    ),
     ("Add a key", "Добавить сочетание"),
-    ("Remove the key", "Убрать сочетание"),
-    ("Held", "Удерживать"),
-    ("Key", "Клавиша"),
     ("Does", "Действие"),
     ("Popup", "Попап"),
     ("Focus", "Фокус"),
@@ -685,10 +708,6 @@ const RUSSIAN: &[(&str, &str)] = &[
     ("Right", "Вправо"),
     ("Up", "Вверх"),
     ("Down", "Вниз"),
-    (
-        "The program is written in the file by hand.",
-        "Программа пишется в файле вручную.",
-    ),
     // The file manager.
     ("File manager", "Файловый менеджер"),
     ("Open folders in Tessera", "Открывать папки в Tessera"),
@@ -719,10 +738,7 @@ const RUSSIAN: &[(&str, &str)] = &[
     ("This folder is empty", "Папка пуста"),
     // Settings: keys that name an action.
     ("Action", "Действие"),
-    (
-        "The action is written in the file by hand.",
-        "Действие записывается в файл вручную.",
-    ), // Tessera as the shell of the session (shell-host).
+    // Tessera as the shell of the session (shell-host).
     ("Shell of the session", "Оболочка сеанса"),
     (
         "Tessera is the shell of this session.",
