@@ -73,12 +73,6 @@ fn about(entry: &StartupEntry, language: Language) -> String {
     format!("{}\n{}", language.say(entry.source.title()), entry.command)
 }
 
-/// Puts `apps` in the order of their names, as Task Manager lists them;
-/// those of one name stay in the order they start in.
-fn by_name(apps: &mut [StartupApp]) {
-    apps.sort_by_cached_key(|app| app.program.name.to_lowercase());
-}
-
 /// What the user is told when a switch did not change.
 fn refusal_text(refusal: &SwitchRefusal, language: Language) -> SharedString {
     match refusal {
@@ -101,7 +95,7 @@ fn key_of(entry: &StartupEntry) -> EntryKey {
 /// The list of the programs that start with the session.
 struct StartupApps {
     /// `None` until they were read.
-    entries: Option<Vec<StartupApp>>,
+    apps: Option<Vec<StartupApp>>,
     /// 1 for a switch that is on, by entry.
     travels: HashMap<EntryKey, Spring>,
     /// One for the switch of each entry, by its place.
@@ -119,18 +113,14 @@ struct StartupApps {
 impl StartupApps {
     fn new(cx: &mut Context<Self>) -> Self {
         cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
-            let read = cx.background_executor().spawn(async {
-                let mut apps = StartupApp::all();
-                by_name(&mut apps);
-                apps
-            });
-            let entries = read.await;
-            this.update(cx, |this, cx| this.take(entries, cx)).ok();
+            let read = cx.background_executor().spawn(async { StartupApp::all() });
+            let apps = read.await;
+            this.update(cx, |this, cx| this.take(apps, cx)).ok();
         })
         .detach();
         let motion = cx.global::<Theme>().motion;
         Self {
-            entries: None,
+            apps: None,
             travels: HashMap::new(),
             switches: Vec::new(),
             arrival: Spring::new(motion.spatial, 0.),
@@ -140,20 +130,20 @@ impl StartupApps {
         }
     }
 
-    fn take(&mut self, entries: Vec<StartupApp>, cx: &mut Context<Self>) {
-        if self.entries.as_ref() == Some(&entries) {
+    fn take(&mut self, apps: Vec<StartupApp>, cx: &mut Context<Self>) {
+        if self.apps.as_ref() == Some(&apps) {
             return;
         }
-        if self.entries.is_none() {
+        if self.apps.is_none() {
             self.arrival.animate_to(1.);
         }
         let motion = cx.global::<Theme>().motion;
-        for app in &entries {
+        for app in &apps {
             self.follow(&app.entry, motion.spatial);
         }
         self.switches
-            .resize_with(entries.len(), || Interaction::new(&motion));
-        self.entries = Some(entries);
+            .resize_with(apps.len(), || Interaction::new(&motion));
+        self.apps = Some(apps);
         cx.notify();
     }
 
@@ -163,8 +153,8 @@ impl StartupApps {
         if self.writing.contains(&index) {
             return;
         }
-        let Some(entry) = { self.entries.as_mut() }
-            .and_then(|entries| entries.get_mut(index))
+        let Some(entry) = { self.apps.as_mut() }
+            .and_then(|apps| apps.get_mut(index))
             .map(|app| &mut app.entry)
         else {
             return;
@@ -200,8 +190,8 @@ impl StartupApps {
     /// Puts `entry`, read again, in its place `index`, its switch
     /// following what it now is.
     fn replace(&mut self, index: usize, entry: StartupEntry, cx: &mut Context<Self>) {
-        let Some(place) = { self.entries.as_mut() }
-            .and_then(|entries| entries.get_mut(index))
+        let Some(place) = { self.apps.as_mut() }
+            .and_then(|apps| apps.get_mut(index))
             .map(|app| &mut app.entry)
         else {
             return;
@@ -293,17 +283,17 @@ impl Render for StartupApps {
                     .text_color(theme.colors.primary)
                     .child(failure)
             }));
-        let Some(entries) = self.entries.clone() else {
+        let Some(apps) = self.apps.clone() else {
             return frame.child(quiet(language.say("Reading…").into()));
         };
-        if entries.is_empty() {
+        if apps.is_empty() {
             let none = language.say("No program starts with Windows.");
             return frame.child(list_title(&theme, none).font_weight(FontWeight::NORMAL));
         }
         let arrival = self.arrival.value(window).clamp(0., 1.);
-        let count = entries.len();
+        let count = apps.len();
         self.icons.renew();
-        for (index, app) in entries.iter().enumerate() {
+        for (index, app) in apps.iter().enumerate() {
             let row = self.row(index, app, &theme, window, cx);
             let arrived = staggered(arrival, index, count);
             frame = frame.child(

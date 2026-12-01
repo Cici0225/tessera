@@ -2,9 +2,9 @@
 // Copyright (C) 2026 Tessera contributors.
 
 //! The programs that start with the session, which Explorer starts when
-//! it is the shell and Tessera starts when it is: [`StartupEntry`] lists
-//! them and switches them as Task Manager does, [`SessionStartup`] starts
-//! them once per session.
+//! it is the shell and Tessera starts when it is: [`StartupApp`] lists
+//! them for the settings, [`StartupEntry`] switches them as Task Manager
+//! does, [`SessionStartup`] starts them once per session.
 //!
 //! What starts, in this order, which is the one Microsoft gives for
 //! Explorer (KB 179365) with Active Setup before it:

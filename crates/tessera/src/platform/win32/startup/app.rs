@@ -23,11 +23,14 @@ pub struct StartupApp {
 
 impl StartupApp {
     /// Every program that starts with the session, but for those of
-    /// Active Setup and `RunOnce`, which start once: in the order they
-    /// start in. A source that cannot be read is reported and left out.
+    /// Active Setup and `RunOnce`, which start once: by name, as Task
+    /// Manager lists them, those of one name in the order they start in.
+    /// A source that cannot be read is reported and left out.
     pub fn all() -> Vec<Self> {
         let sources = StartupSource::IN_ORDER.into_iter();
-        sources.flat_map(StartupEntry::of).map(Self::of).collect()
+        let mut apps: Vec<Self> = sources.flat_map(StartupEntry::of).map(Self::of).collect();
+        by_name(&mut apps);
+        apps
     }
 
     /// The program `entry` starts, named as its file names it. A file of
@@ -35,20 +38,26 @@ impl StartupApp {
     /// shortcut, as it has no description of its own.
     fn of(entry: StartupEntry) -> Self {
         let path = entry.program();
-        let version = match &entry.origin {
-            Origin::Task(task) => FileVersion {
-                description: None,
-                company: task.publisher.clone(),
-            },
-            Origin::Value(_) | Origin::File(_) => FileVersion::of(&path),
+        let (description, publisher) = match &entry.origin {
+            Origin::Task(task) => (None, task.publisher.clone()),
+            Origin::Value(_) | Origin::File(_) => {
+                let version = FileVersion::of(&path);
+                (version.description, version.company)
+            }
         };
-        let name = version.description.unwrap_or_else(|| entry.name.clone());
+        let name = description.unwrap_or_else(|| entry.name.clone());
         Self {
             entry,
             program: Shortcut { name, path },
-            publisher: version.company,
+            publisher,
         }
     }
+}
+
+/// Puts `apps` in the order of their names, whatever their case; those
+/// of one name keep their order.
+fn by_name(apps: &mut [StartupApp]) {
+    apps.sort_by_cached_key(|app| app.program.name.to_lowercase());
 }
 
 #[cfg(test)]
@@ -79,5 +88,15 @@ mod tests {
         assert!(host.program.path.is_absolute(), "{:?}", host.program.path);
         assert_ne!(host.program.name, "Host");
         assert!(host.publisher.is_some());
+    }
+
+    #[test]
+    fn programs_are_listed_by_name_whatever_their_case() {
+        let mut apps: Vec<StartupApp> = ["beta", "Alpha", "alpha"]
+            .map(|name| StartupApp::of(run_value(name, r"C:\nowhere\x.exe")))
+            .into();
+        by_name(&mut apps);
+        let names: Vec<&str> = apps.iter().map(|app| app.program.name.as_str()).collect();
+        assert_eq!(names, ["Alpha", "alpha", "beta"]);
     }
 }
