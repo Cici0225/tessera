@@ -32,7 +32,7 @@ choices = [
 | --- | --- | --- |
 | `toggle` | A switch. With `optional = true` and an `unset_label`, three buttons: that label, On and Off. | `true` or `false` (also read: `"yes"`, `"on"`, `"1"` and their opposites) |
 | `text` | A field; `placeholder` is what it says while empty, `max_length` the most letters. An empty field takes the key out. | A text of one line |
-| `number` | A field between a minus and a plus button. `min`, `max`, `step` (1 unless said) and `unit` (shown after it, such as `min`, `%` or `px`). An optional number goes one step under `min` to no value. | A whole number where `step` and both bounds are whole, otherwise a fraction; clamped to the bounds and rounded to the step counted from `min` |
+| `number` | A field between a minus and a plus button. `min`, `max`, `step` (1 unless said) and `unit` (shown after a number, not after an empty field, such as `min`, `%` or `px`); the field is as wide as the widest of its bounds and what it says while empty. An optional number goes one step under `min` to no value. | A whole number where `step` and both bounds are whole, otherwise a fraction; clamped to the bounds and rounded to the step counted from `min` |
 | `slider` | A track; `min` and `max` are required. It writes once it is let go, and once the wheel rests. | As for `number` |
 | `choice` | Up to four choices as buttons side by side, more in a list that opens. A choice whose `value` is the word `unset` takes the key out; an optional choice without one gets a button labelled by `unset_label` (Default unless said). | One of the values: a text, a number or `true`/`false` |
 | `color` | A swatch, a field for the hex value and a palette of eight colors to click. | `#rrggbb` or `#rrggbbaa`, written in small letters |

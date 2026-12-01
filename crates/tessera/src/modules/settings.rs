@@ -2378,14 +2378,8 @@ impl Settings {
                     Some(number) => number.to_string().into(),
                     None => unset.clone(),
                 };
-                // As wide as the widest thing it can show, so that its
-                // buttons stay where they are as it counts.
-                let typography = theme.typography;
-                let room = [unset, min.to_string().into(), max.to_string().into()]
-                    .iter()
-                    .map(|text| text_width(text, typography.family, typography.label_size, window))
-                    .fold(COUNT_WIDTH, Pixels::max)
-                    .ceil();
+                let shows = [unset, min.to_string().into(), max.to_string().into()];
+                let room = stepper_room(&shows, COUNT_WIDTH, &theme, window);
                 let less = self.control(
                     Control::Step(index, false),
                     Face::Glyph(ICON_LESS),
@@ -2690,6 +2684,17 @@ impl Settings {
 /// How many lines the card of the programs that start with the session
 /// is taken to need.
 const STARTUP_LINES: usize = 12;
+
+/// How wide the value of a stepper is: as wide as the widest of `shows`,
+/// what it can show, and no narrower than `least`, so that its buttons
+/// stay where they are as it counts.
+fn stepper_room(shows: &[SharedString], least: Pixels, theme: &Theme, window: &Window) -> Pixels {
+    let typography = theme.typography;
+    { shows.iter() }
+        .map(|text| text_width(text, typography.family, typography.label_size, window))
+        .fold(least, Pixels::max)
+        .ceil()
+}
 
 /// A card: a rounded field with the title of what it holds.
 fn card(theme: &Theme, title: impl Into<SharedString>) -> gpui::Div {

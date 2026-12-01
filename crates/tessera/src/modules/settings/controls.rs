@@ -21,7 +21,7 @@ use gpui::{
 
 use super::{
     CHIP_HEIGHT, CHIP_MARK, CHIP_TINT, Control, Face, ICON_LESS, ICON_MORE, ICON_REMOVE, LIFTED,
-    Lifted, SMALL_BUTTON, Section, Settings, Stack, card, note, wrap,
+    Lifted, SMALL_BUTTON, Section, Settings, Stack, card, note, stepper_room, wrap,
 };
 use crate::config::Config;
 use crate::config::edit::ConfigFile;
@@ -38,7 +38,7 @@ use crate::theme::{
     ACCENT_THEME, BUILTIN_THEME, Theme, WALLPAPER_THEME, affected_groups, declared_settings,
 };
 use crate::ui::focus::{KeyboardStop, Stops};
-use crate::ui::{InstantStates, Slider, icon, switch, text_width};
+use crate::ui::{InstantStates, Slider, icon, switch};
 
 /// How long typing has to pause before what was typed is written.
 const TYPING_PAUSE: Duration = Duration::from_millis(300);
@@ -1156,11 +1156,13 @@ impl Settings {
                 (Some(opener), list)
             }
             Kind::Number => {
-                let shown = resolved.and_then(OptionDecl::number).map(|number| {
-                    let mut plain = decl.clone();
-                    plain.unit = None;
-                    plain.shown_number(number)
-                });
+                // A unit stands beside the field, not in it.
+                let plain = OptionDecl {
+                    unit: None,
+                    ..decl.clone()
+                };
+                let shown = resolved.and_then(OptionDecl::number);
+                let shown = shown.map(|number| plain.shown_number(number));
                 let numbered = shown.is_some();
                 let field = self.field(row, decl, shown.unwrap_or_default(), cx);
                 let [less, more] = [(false, ICON_LESS), (true, ICON_MORE)].map(|(up, glyph)| {
@@ -1169,27 +1171,22 @@ impl Settings {
                 // A unit belongs to a number, not to what the empty field
                 // says instead.
                 let unit = { decl.unit.clone() }.filter(|unit| !unit.is_empty() && numbered);
-                // As wide as what the empty field says, padding and all.
-                let placeholder: SharedString = decl.placeholder_text(language).into();
-                let typography = theme.typography;
-                let room = text_width(
-                    &placeholder,
-                    typography.family,
-                    typography.label_size,
-                    window,
-                ) + theme.spacing.medium * 2.;
+                // The field holds its text at its padding.
+                let padding = theme.spacing.medium * 2.;
+                let bounds = [decl.min, decl.max].into_iter().flatten();
+                let shows: Vec<SharedString> = { bounds.map(|bound| plain.shown_number(bound)) }
+                    .chain([decl.placeholder_text(language)])
+                    .map(SharedString::from)
+                    .collect();
+                let room =
+                    stepper_room(&shows, px(NUMBER_WIDTH) - padding, &theme, window) + padding;
                 let stepper = div()
                     .flex_none()
                     .flex()
                     .items_center()
                     .gap(theme.spacing.tiny)
                     .child(less)
-                    .child(
-                        div()
-                            .w(room.max(px(NUMBER_WIDTH)).ceil())
-                            .flex()
-                            .child(field),
-                    )
+                    .child(div().w(room).flex().child(field))
                     .child(more)
                     .children(unit.map(|unit| {
                         div()
