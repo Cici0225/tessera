@@ -135,6 +135,8 @@ pub(super) struct PackageTask {
     pub app_id: String,
     pub task_id: String,
     pub name: String,
+    /// Who published the package, as the Store names them.
+    pub publisher: Option<String>,
     pub on: bool,
     pub switchable: bool,
     /// Whether the manifest has it on before any state is kept.
@@ -177,6 +179,9 @@ impl PackageTask {
             id.Name()?.to_string(),
         );
         let package_name = package.DisplayName().map(|name| name.to_string());
+        let publisher = { package.PublisherDisplayName().ok() }
+            .map(|publisher| publisher.to_string())
+            .filter(|publisher| !publisher.is_empty());
         let tasks = declared_tasks(&manifest).into_iter().map(|task| {
             let shown = task.display_name.as_deref().and_then(|text| {
                 match indirect_source(&full_name, &name, text) {
@@ -193,6 +198,7 @@ impl PackageTask {
                 app_id: task.app_id,
                 task_id: task.task_id,
                 name: shown,
+                publisher: publisher.clone(),
                 on,
                 switchable,
                 declared: task.enabled,

@@ -113,6 +113,7 @@ const MARKET_COLUMNS: i64 = 2;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Section {
     General,
+    Startup,
     Bars,
     Desktop,
     Widgets,
@@ -125,8 +126,9 @@ enum Section {
 }
 
 impl Section {
-    const ALL: [Self; 10] = [
+    const ALL: [Self; 11] = [
         Self::General,
+        Self::Startup,
         Self::Bars,
         Self::Desktop,
         Self::Widgets,
@@ -141,6 +143,7 @@ impl Section {
     fn title(self) -> &'static str {
         match self {
             Self::General => "General",
+            Self::Startup => "Startup apps",
             Self::Bars => "Bars",
             Self::Desktop => "Desktop",
             Self::Widgets => "Widgets",
@@ -156,6 +159,7 @@ impl Section {
     fn glyph(self) -> &'static str {
         match self {
             Self::General => "\u{e713}",
+            Self::Startup => "\u{ec4a}",
             Self::Bars => "\u{e700}",
             Self::Desktop => "\u{e7f4}",
             Self::Widgets => "\u{e71d}",
@@ -2549,9 +2553,9 @@ impl Settings {
                 // A note, a line of packs and one of those to use, as most
                 // often; with none installed, only a button.
                 shared.push((4, self.icon_packs_card(config, window, cx)));
-                shared.push(self.startup(&theme, language, cx));
                 shared.extend(self.links_card(window, cx));
             }
+            Section::Startup => wide.push(self.startup(&theme, cx)),
             Section::Bars => {
                 wide.push(self.arranging(window, cx));
                 for (index, surface) in config.surfaces.iter().enumerate() {
@@ -2590,20 +2594,15 @@ impl Settings {
 }
 
 impl Settings {
-    /// The card of the programs that start with the session; the list
-    /// is made, and read, when the card is first shown. It is taken to
-    /// be as long as a dozen lines, as a list of ten programs is.
-    fn startup(&mut self, theme: &Theme, language: Language, cx: &mut Context<Self>) -> Card {
+    /// The card of the programs that start with the session, untitled as
+    /// the part it is alone in says what it is; the list is made, and
+    /// read, when the part is first shown.
+    fn startup(&mut self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let list = { self.startup.clone() }.unwrap_or_else(|| super::startup::list(cx));
         self.startup = Some(list.clone());
-        let card = card(theme, language.say("Startup apps")).child(list);
-        (STARTUP_LINES, card.into_any_element())
+        ground(theme).child(list).into_any_element()
     }
 }
-
-/// How many lines the card of the programs that start with the session
-/// is taken to need.
-const STARTUP_LINES: usize = 12;
 
 /// How many lines more than one a grid of places takes.
 const GRID_LINES: usize = 2;

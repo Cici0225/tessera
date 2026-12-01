@@ -4,9 +4,11 @@
 //! What the lists in popups are made of: rows, the titles over groups of
 //! them, and a switch.
 
+use std::sync::Arc;
+
 use gpui::{
-    Div, ElementId, FontWeight, InteractiveElement, ParentElement, Pixels, SharedString, Stateful,
-    Styled, div, px,
+    Div, ElementId, FontWeight, InteractiveElement, IntoElement, ParentElement, Pixels,
+    RenderImage, SharedString, Stateful, Styled, div, img, px,
 };
 
 use super::{icon, one_line, state_layer_of};
@@ -28,17 +30,34 @@ const SWITCH_STROKE: f32 = 2.;
 const SWITCH_DOT_OFF: f32 = 12.;
 const SWITCH_DOT_ON: f32 = 18.;
 
-/// A row of a list: an icon, then a title over a note. `lit` marks the row
-/// of what is in use. What is added to it comes after the text. It lies on
-/// a floating panel, as a card does, and is rounded as one.
+/// The side of the picture a row of a list begins with.
+const ROW_IMAGE: Pixels = px(24.);
+
+/// What a row of a list begins with: a glyph of the icon font, or the
+/// picture of an application.
+pub enum RowMark {
+    Glyph(&'static str),
+    Image(Arc<RenderImage>),
+}
+
+impl From<&'static str> for RowMark {
+    fn from(glyph: &'static str) -> Self {
+        Self::Glyph(glyph)
+    }
+}
+
+/// A row of a list: an icon, then a title over a note, or the title alone
+/// where the note is empty. `lit` marks the row of what is in use. What is
+/// added to it comes after the text. It lies on a floating panel, as a
+/// card does, and is rounded as one.
 pub fn list_row(
     theme: &Theme,
-    glyph: &'static str,
+    mark: impl Into<RowMark>,
     lit: bool,
     title: impl Into<SharedString>,
     note: impl Into<SharedString>,
 ) -> Div {
-    let (ground, mark) = if lit {
+    let (ground, tint) = if lit {
         (theme.colors.secondary_container, theme.colors.primary)
     } else {
         (
@@ -46,6 +65,11 @@ pub fn list_row(
             theme.colors.on_surface_variant,
         )
     };
+    let mark = match mark.into() {
+        RowMark::Glyph(glyph) => icon(theme, glyph).text_color(tint).into_any_element(),
+        RowMark::Image(image) => img(image).size(ROW_IMAGE).into_any_element(),
+    };
+    let note: SharedString = note.into();
     div()
         .h(ROW_HEIGHT)
         .flex_none()
@@ -55,7 +79,7 @@ pub fn list_row(
         .gap(theme.spacing.medium)
         .rounded(theme.card_radius())
         .bg(ground)
-        .child(icon(theme, glyph).flex_none().text_color(mark))
+        .child(div().flex_none().child(mark))
         .child(
             div()
                 .flex_1()
@@ -69,13 +93,13 @@ pub fn list_row(
                         .font_weight(FontWeight::MEDIUM)
                         .child(one_line(title)),
                 )
-                .child(
+                .children((!note.is_empty()).then(|| {
                     div()
                         .min_w_0()
                         .text_size(theme.typography.label_small())
                         .text_color(theme.colors.on_surface_variant)
-                        .child(one_line(note)),
-                ),
+                        .child(one_line(note))
+                })),
         )
 }
 

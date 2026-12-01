@@ -22,9 +22,6 @@ use std::time::Duration;
 
 use async_channel::{Receiver, Sender};
 use windows::Win32::Foundation::{ERROR_SUCCESS, HANDLE, WAIT_FAILED};
-use windows::Win32::Storage::FileSystem::{
-    GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW,
-};
 use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 use windows::Win32::System::Registry::{
     HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_NOTIFY, KEY_READ, REG_NOTIFY_CHANGE_LAST_SET,
@@ -34,10 +31,10 @@ use windows::Win32::System::Registry::{
 use windows::Win32::System::Threading::{CreateEventW, WaitForMultipleObjects};
 use windows::core::{Owned, PCWSTR, PWSTR};
 
-use super::files::text_in;
 use super::files::wide;
 use super::packaged::app_id_in;
 use super::shortcuts::Shortcut;
+use super::version_info::FileVersion;
 
 /// Where Windows keeps the record of uses, below the user's and the
 /// machine's root.
@@ -204,7 +201,8 @@ fn program_name(path: &Path) -> String {
     let stem = path
         .file_stem()
         .map(|stem| stem.to_string_lossy().into_owned());
-    description(path)
+    FileVersion::of(path)
+        .description
         .or(stem)
         .unwrap_or_else(|| path.to_string_lossy().into_owned())
 }
@@ -234,50 +232,6 @@ impl Names {
         let key = path.to_string_lossy().into_owned();
         let name = self.known.entry(key).or_insert_with(|| program_name(path));
         name.clone()
-    }
-}
-
-/// The description in the version resource of the file `path`.
-fn description(path: &Path) -> Option<String> {
-    let path = wide(&path.to_string_lossy());
-    let file = PCWSTR(path.as_ptr());
-    // SAFETY: the path is NUL-terminated and outlives the calls; the block
-    // is as long as Windows says and outlives every pointer into it, which
-    // are only read within it for the lengths Windows gives.
-    unsafe {
-        let size = GetFileVersionInfoSizeW(file, None);
-        if size == 0 {
-            return None;
-        }
-        let mut block = vec![0u8; size as usize];
-        GetFileVersionInfoW(file, None, size, block.as_mut_ptr().cast()).ok()?;
-        let query = |part: &str| -> Option<(*const u8, usize)> {
-            let part = wide(part);
-            let mut found = std::ptr::null_mut();
-            let mut length = 0u32;
-            let ok = VerQueryValueW(
-                block.as_ptr().cast(),
-                PCWSTR(part.as_ptr()),
-                &mut found,
-                &mut length,
-            );
-            (ok.as_bool() && !found.is_null() && length > 0)
-                .then_some((found.cast_const().cast::<u8>(), length as usize))
-        };
-        let (languages, length) = query(r"\VarFileInfo\Translation")?;
-        if length < 4 {
-            return None;
-        }
-        let words = std::slice::from_raw_parts(languages.cast::<u16>(), 2);
-        let part = format!(
-            r"\StringFileInfo\{:04x}{:04x}\FileDescription",
-            words[0], words[1]
-        );
-        let (text, length) = query(&part)?;
-        // The length is of characters here, with the NUL.
-        let text = std::slice::from_raw_parts(text.cast::<u16>(), length);
-        let text = text_in(text).trim().to_owned();
-        (!text.is_empty()).then_some(text)
     }
 }
 

@@ -11,6 +11,7 @@ mod segment;
 mod slider;
 pub mod spread;
 mod tile;
+mod tooltip;
 
 use std::f32::consts::TAU;
 
@@ -30,10 +31,11 @@ use crate::theme::Theme;
 pub use choice::moved;
 pub use choice::{Chooser, Pick, choice_button, choice_row, choice_row_of};
 pub use focus::KeyboardStop;
-pub use list::{LIST_MIN_HEIGHT, ROW_HEIGHT, list_row, list_title, switch};
+pub use list::{LIST_MIN_HEIGHT, ROW_HEIGHT, RowMark, list_row, list_title, switch};
 pub use segment::{segment, segmented_width};
 pub use slider::Slider;
 pub use tile::{TileFace, tile, tile_more};
+pub use tooltip::tooltip;
 
 /// Ends the hover of what the pointer was on when it left `window`. GPUI
 /// learns that the pointer left but goes on taking it to be where it was
