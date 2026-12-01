@@ -10,6 +10,7 @@
 mod choose;
 mod controls;
 mod key_list;
+mod links;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
@@ -45,6 +46,7 @@ use crate::ui::{Pick, choice_row, icon, segment, state_layer, switch, text_width
 use choose::Offer;
 use controls::{DeclaredState, Deed, Owner, RowKey};
 use key_list::{Keys, Recording, deed_of};
+use links::Links;
 
 /// The directory of the configuration directory that holds theme files.
 const THEMES_DIRECTORY: &str = "themes";
@@ -776,6 +778,8 @@ enum Control {
     ShiftLayer(Stack, usize, bool),
     /// Shows the marketplace at what it offers of this kind.
     Market(Offered),
+    /// Hands `tessera://` links to this Tessera, or takes them back.
+    Links,
 }
 
 /// What the settings keep in an order of its own, changed by the same
@@ -1109,8 +1113,10 @@ pub struct Settings {
     mark: Spring,
     /// 0 when a part is chosen, 1 once its cards have arrived.
     arrival: Spring,
-    /// 1 for each switch that is on, by the place of its setting.
-    switches: HashMap<usize, Spring>,
+    /// 1 for each switch that is on, by the control that flips it.
+    switches: HashMap<Control, Spring>,
+    /// Whether `tessera://` links are handed to this Tessera.
+    links: Links,
     /// The outlines of the arrangements Tessera comes with.
     layouts: Vec<Vec<(ScreenEdge, f32)>>,
     /// The marketplaces of the parts that have one, made when first shown.
@@ -1177,6 +1183,7 @@ impl Settings {
             mark: Spring::new(motion.spatial_fast, 0.),
             arrival,
             switches: HashMap::new(),
+            links: Links::default(),
             layouts: layouts.collect(),
             markets: HashMap::new(),
             failure: None,
@@ -1206,6 +1213,7 @@ impl Settings {
         }
         this.look_around(cx);
         this.read_declared(cx);
+        this.ask_about_links(cx);
         this.arrive(cx);
         this
     }
@@ -1380,6 +1388,7 @@ impl Settings {
         match *control {
             Control::Section(section) => self.show(section, cx),
             Control::Market(kind) => self.show_market(kind, cx),
+            Control::Links => self.toggle_links(cx),
             Control::Quit => cx.quit(),
             Control::Restart => crate::shell::restart(cx),
             Control::Layout(index) => {
@@ -2321,32 +2330,42 @@ impl Settings {
                     .into_any_element()
             }
             Kind::Switch { on, off } => {
-                let is_on = f32::from(u8::from(Kind::is_on(on, off, current.as_ref())));
-                let spring = self
-                    .switches
-                    .entry(index)
-                    .or_insert_with(|| Spring::new(theme.motion.spatial_fast, is_on));
-                if spring.target() != is_on {
-                    spring.animate_to(is_on);
-                }
-                let travel = spring.value(window);
-                let control = Control::Toggle(index);
-                let state = self
-                    .interactions
-                    .entry(control.clone())
-                    .or_insert_with(|| Interaction::new(&theme.motion))
-                    .state(window);
-                let action = control.clone();
-                let id = SharedString::from(format!("{control:?}"));
-                let switch = switch(&theme, id, travel, state)
-                    .keyboard_stop(&self.stops.of(control.clone(), cx), window, cx)
-                    .on_click(cx.listener(move |this, _, _, cx| this.act(&action, cx)));
-                Interaction::track(switch, cx, move |this: &mut Self| {
-                    this.interactions.get_mut(&control)
-                })
-                .into_any_element()
+                let is_on = Kind::is_on(on, off, current.as_ref());
+                self.switch_of(Control::Toggle(index), is_on, window, cx)
             }
         }
+    }
+
+    /// A switch that `control` flips, sliding to where `on` says.
+    fn switch_of(
+        &mut self,
+        control: Control,
+        on: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let theme = *cx.global::<Theme>();
+        let on = f32::from(u8::from(on));
+        let spring = { self.switches.entry(control.clone()) }
+            .or_insert_with(|| Spring::new(theme.motion.spatial_fast, on));
+        if spring.target() != on {
+            spring.animate_to(on);
+        }
+        let travel = spring.value(window);
+        let state = self
+            .interactions
+            .entry(control.clone())
+            .or_insert_with(|| Interaction::new(&theme.motion))
+            .state(window);
+        let action = control.clone();
+        let id = SharedString::from(format!("{control:?}"));
+        let switch = switch(&theme, id, travel, state)
+            .keyboard_stop(&self.stops.of(control.clone(), cx), window, cx)
+            .on_click(cx.listener(move |this, _, _, cx| this.act(&action, cx)));
+        Interaction::track(switch, cx, move |this: &mut Self| {
+            this.interactions.get_mut(&control)
+        })
+        .into_any_element()
     }
 
     /// The cards of the settings of `section`: those that follow each
@@ -2533,6 +2552,7 @@ impl Settings {
                 // A note, a line of packs and one of those to use.
                 shared.push((4, self.icon_packs_card(config, window, cx)));
                 shared.push(self.startup(&theme, language, cx));
+                shared.extend(self.links_card(window, cx));
             }
             Section::Bars => {
                 wide.push(self.arranging(window, cx));

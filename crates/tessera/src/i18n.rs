@@ -1544,22 +1544,8 @@ const RUSSIAN: &[(&str, &str)] = &[
     ("Check for updates", "Проверить обновления"),
     ("Update all", "Обновить все"),
     ("Updates:", "Обновления:"),
-    (
-        "Register tessera:// links",
-        "Зарегистрировать ссылки tessera://",
-    ),
-    (
-        "Unregister tessera:// links",
-        "Отменить регистрацию ссылок tessera://",
-    ),
-    (
-        "tessera:// links open here.",
-        "Ссылки tessera:// открываются здесь.",
-    ),
-    (
-        "tessera:// links of registries can open here.",
-        "Ссылки tessera:// из реестров могут открываться здесь.",
-    ),
+    ("tessera:// links", "Ссылки tessera://"),
+    ("Open in Tessera", "Открывать в Tessera"),
     ("Install from a link", "Установка по ссылке"),
     ("From the registry", "Из реестра"),
     (
