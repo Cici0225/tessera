@@ -24,14 +24,18 @@ use crate::ui::{icon, one_line, state_layer, text_width};
 use choose::Offer;
 
 /// The deeds of a key combination as they are shown, in the order of
-/// [`DEEDS`], and then an action, which `DEEDS` has not. The last two are
-/// not chosen here: they are texts written by hand.
-const DEED_TITLES: [&str; 8] = [
-    "Popup", "Tiling", "Focus", "Move", "Windows", "Dock", "Program", "Action",
-];
-/// What each of those is done with, as the line of it is labelled.
-const WITH_TITLES: [&str; 8] = [
-    "Opens", "Layout", "Side", "Side", "Order", "Number", "Command", "Command",
+/// [`DEEDS`], and then an action, which `DEEDS` has not, each with the
+/// label of the line of what it is done with. The last two are not chosen
+/// here: they are texts written by hand.
+const DEED_TITLES: [(&str, &str); 8] = [
+    ("Popup", "Opens"),
+    ("Tiling", "Layout"),
+    ("Focus", "Side"),
+    ("Move", "Side"),
+    ("Windows", "Order"),
+    ("Dock", "Number"),
+    ("Program", "Command"),
+    ("Action", "Command"),
 ];
 const DEED_RUN: usize = 6;
 const DEED_ACTION: usize = 7;
@@ -356,7 +360,7 @@ impl Settings {
         // offered.
         let offers: Vec<Offer> = { DEED_TITLES.into_iter().enumerate() }
             .filter(|&(at, _)| (at != DEED_RUN && at != DEED_ACTION) || kind == Some(at))
-            .map(|(at, title)| Offer {
+            .map(|(at, (title, _))| Offer {
                 text: language.say(title).into(),
                 control: Control::KeyDeed(index, at),
                 chosen: kind == Some(at),
@@ -364,7 +368,7 @@ impl Settings {
             .collect();
         let deeds = self.one_of(Control::Menu(Menu::Deed(index)), offers, column, window, cx);
         let with = deed.map(|(kind, value)| {
-            let title = language.say(WITH_TITLES[kind]);
+            let title = language.say(DEED_TITLES[kind].1);
             let chooser = if kind == DEED_RUN || kind == DEED_ACTION {
                 div()
                     .min_w_0()
@@ -473,6 +477,6 @@ mod tests {
             ..KeyConfig::default()
         };
         assert_eq!(deed_of(&popup), Some((0, "launcher".to_owned())));
-        assert_eq!(DEED_TITLES[DEED_ACTION], "Action");
+        assert_eq!(DEED_TITLES[DEED_ACTION].0, "Action");
     }
 }

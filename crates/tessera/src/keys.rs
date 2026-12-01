@@ -337,10 +337,8 @@ pub struct Shortcuts {
     /// The entries of the user and `windows_keys`, as last configured.
     asked: (Vec<KeyConfig>, Option<bool>),
     config: Vec<KeyConfig>,
-    /// What each entry does; `None` for one that cannot be used.
-    deeds: Vec<Option<Deed>>,
-    /// Why each entry does nothing, if it does nothing.
-    troubles: Vec<Option<KeyTrouble>>,
+    /// What each entry does, or why it does nothing.
+    deeds: Vec<Result<Deed, KeyTrouble>>,
 }
 
 /// Why a `[[key]]` does nothing.
@@ -356,33 +354,21 @@ pub enum KeyTrouble {
     Held,
 }
 
-/// Why each of `keys` does nothing, where `deeds` are what each does and
-/// `refused` the places of those whose keys another holds.
-fn troubles(
-    keys: &[KeyConfig],
-    deeds: &[Option<Deed>],
-    refused: &[usize],
-) -> Vec<Option<KeyTrouble>> {
-    let presses: Vec<Option<String>> = { keys.iter() }
-        .map(|key| Press::parse(&key.press)?.written())
-        .collect();
-    let used = |index: usize| deeds.get(index).is_some_and(Option::is_some);
-    let trouble = |index: usize| {
-        let Some(press) = &presses[index] else {
-            return Some(KeyTrouble::Unreadable);
-        };
-        if !used(index) {
-            return Some(KeyTrouble::UnknownDeed);
-        }
+/// Takes in that Windows refused the keys of the entries of `keys` at
+/// `refused`, which `deeds` had as doing something: an entry before it
+/// that does something presses them too, or another holds them.
+fn refuse(deeds: &mut [Result<Deed, KeyTrouble>], keys: &[KeyConfig], refused: &[usize]) {
+    let press = |index: usize| Press::parse(&keys[index].press).and_then(|press| press.written());
+    let read: Vec<bool> = deeds.iter().map(Result::is_ok).collect();
+    for &index in refused {
         // Windows gives the keys to the first entry that asks for them.
-        let first =
-            (0..index).all(|before| !used(before) || presses[before].as_ref() != Some(press));
-        if !first {
-            return Some(KeyTrouble::Repeated);
-        }
-        refused.contains(&index).then_some(KeyTrouble::Held)
-    };
-    (0..keys.len()).map(trouble).collect()
+        let repeated = (0..index).any(|before| read[before] && press(before) == press(index));
+        deeds[index] = Err(if repeated {
+            KeyTrouble::Repeated
+        } else {
+            KeyTrouble::Held
+        });
+    }
 }
 
 impl Global for Shortcuts {}
@@ -457,7 +443,7 @@ impl Shortcuts {
         this.config = keys.clone();
         let keys = keys.as_slice();
         let actions = Self::actions(cx);
-        let (deeds, hotkeys) = Self::read(keys, actions);
+        let (mut deeds, hotkeys) = Self::read(keys, actions);
         // Windows keeps Alt+Tab, the Windows key with a digit and Win+E,
         // which opens Explorer, to itself. The keys of the window
         // switcher, of the dock, of the file manager and of the actions
@@ -467,7 +453,7 @@ impl Shortcuts {
             let deed = deeds.get((id - FIRST) as usize);
             deed.is_some_and(|deed| {
                 deed.as_ref()
-                    .is_some_and(|deed| deed.takes_reserved_keys(actions))
+                    .is_ok_and(|deed| deed.takes_reserved_keys(actions))
             })
         };
         let refused = Hotkeys::set("keys", hotkeys.clone()).unwrap_or_else(|error| {
@@ -487,15 +473,14 @@ impl Shortcuts {
         if let Err(error) = TakenKeys::set(taken.collect()) {
             report!("the keys Windows keeps to itself stay with it: {error:#}");
         }
-        let this = cx.global_mut::<Self>();
-        this.troubles = troubles(keys, &deeds, &refused);
-        this.deeds = deeds;
+        refuse(&mut deeds, keys, &refused);
+        cx.global_mut::<Self>().deeds = deeds;
     }
 
     /// Why the entry at `index` does nothing, if it does nothing: the
     /// entries of the user come first.
     pub fn trouble(&self, index: usize) -> Option<KeyTrouble> {
-        self.troubles.get(index).copied().flatten()
+        self.deeds.get(index)?.as_ref().err().copied()
     }
 
     /// Configures the entries last configured again, after an action
@@ -534,24 +519,24 @@ impl Shortcuts {
         cx.default_global::<Actions>()
     }
 
-    /// What each entry does and the combination of each one that can be
-    /// used; the others are reported.
-    fn read(keys: &[KeyConfig], actions: &Actions) -> (Vec<Option<Deed>>, Vec<Hotkey>) {
+    /// What each entry does, or why it does nothing, and the combination
+    /// of each one that can be used; the others are reported.
+    fn read(keys: &[KeyConfig], actions: &Actions) -> (Vec<Result<Deed, KeyTrouble>>, Vec<Hotkey>) {
         let mut hotkeys = Vec::new();
         let deeds = keys.iter().enumerate().map(|(index, key)| {
             let press = &key.press;
             let Some(hotkey) = Hotkey::parse(FIRST + index as u32, press) else {
                 report!("a `[[key]]` presses keys to hold and a key joined by +, not `{press}`");
-                return None;
+                return Err(KeyTrouble::Unreadable);
             };
             match Deed::of(key, actions) {
                 Ok(deed) => {
                     hotkeys.push(hotkey);
-                    Some(deed)
+                    Ok(deed)
                 }
                 Err(why) => {
                     report!("the `[[key]]` of `{press}` does nothing: {why}");
-                    None
+                    Err(KeyTrouble::UnknownDeed)
                 }
             }
         });
@@ -560,7 +545,7 @@ impl Shortcuts {
 
     fn pressed(index: usize, cx: &mut App) {
         let this = cx.global::<Self>();
-        let deed = this.deeds.get(index).cloned().flatten();
+        let deed = this.deeds.get(index).and_then(|deed| deed.clone().ok());
         let held = { this.config.get(index) }
             .and_then(|key| Press::parse(&key.press))
             .map(|press| press.held)
@@ -607,7 +592,7 @@ mod tests {
     }
 
     #[test]
-    fn an_entry_says_why_it_does_nothing() {
+    fn keys_windows_refuses_are_repeated_or_held_by_another() {
         let entry = |press: &str| KeyConfig {
             press: press.to_owned(),
             ..KeyConfig::default()
@@ -615,33 +600,27 @@ mod tests {
         let keys = [
             entry("ctrl+alt+a"),
             entry("ctrl+alt+a"),
-            entry("space"),
+            entry("ctrl+b"),
             entry("ctrl+b"),
             entry("ctrl+c"),
-            entry("ctrl+b"),
-            entry("ctrl+d"),
         ];
-        let does = Some(Deed::Dock(1));
-        let deeds = [
-            does.clone(),
-            does.clone(),
-            None,
-            None,
-            does.clone(),
-            does.clone(),
-            does,
-        ];
+        let does = || Ok(Deed::Dock(1));
+        let mut deeds = [does(), does(), Err(KeyTrouble::UnknownDeed), does(), does()];
+        refuse(&mut deeds, &keys, &[1, 4]);
+        let troubles: Vec<Option<KeyTrouble>> = deeds
+            .iter()
+            .map(|deed| deed.as_ref().err().copied())
+            .collect();
         assert_eq!(
-            troubles(&keys, &deeds, &[1, 4]),
+            troubles,
             [
                 None,
                 Some(KeyTrouble::Repeated),
-                Some(KeyTrouble::Unreadable),
                 Some(KeyTrouble::UnknownDeed),
+                // The entry before it with the same keys does nothing, so
+                // Windows gave them to this one.
+                None,
                 Some(KeyTrouble::Held),
-                // The entry before it with the same keys does nothing.
-                None,
-                None,
             ]
         );
     }
@@ -869,7 +848,14 @@ mod tests {
         let (deeds, hotkeys) = Shortcuts::read(&keys, &actions());
         let held: Vec<u32> = hotkeys.iter().map(|key| key.id).collect();
         assert_eq!(held, [FIRST, FIRST + 3]);
-        let usable: Vec<bool> = deeds.iter().map(Option::is_some).collect();
-        assert_eq!(usable, [true, false, false, true]);
+        let troubles: Vec<Option<KeyTrouble>> = deeds
+            .iter()
+            .map(|deed| deed.as_ref().err().copied())
+            .collect();
+        let unknown = Some(KeyTrouble::UnknownDeed);
+        assert_eq!(
+            troubles,
+            [None, Some(KeyTrouble::Unreadable), unknown, None]
+        );
     }
 }
