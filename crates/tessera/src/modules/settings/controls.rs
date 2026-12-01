@@ -21,8 +21,8 @@ use gpui::{
 
 use super::{
     Across, CHIP_HEIGHT, CHIP_MARK, CHIP_TINT, Control, Face, ICON_LESS, ICON_MORE, ICON_REMOVE,
-    LIFTED, Lifted, Offer, SMALL_BUTTON, Section, Settings, Stack, card, chip_padding, line_of,
-    note, stepper_room, wrap,
+    LIFTED, Lacking, Lifted, Offer, SMALL_BUTTON, Section, Settings, Stack, card, chip_padding,
+    line_of, note, stepper_room, wrap,
 };
 use crate::config::Config;
 use crate::config::edit::ConfigFile;
@@ -35,9 +35,7 @@ use crate::options::{Kind, OptionDecl, OptionSet, PathPick, is_color, text_of};
 use crate::platform::font_families;
 use crate::popup::Popups;
 use crate::shell::Shell;
-use crate::theme::{
-    ACCENT_THEME, BUILTIN_THEME, Theme, WALLPAPER_THEME, affected_groups, declared_settings,
-};
+use crate::theme::{ACCENT_THEME, BUILTIN_THEME, Theme, WALLPAPER_THEME, declared_settings};
 use crate::ui::focus::{KeyboardStop, Stops};
 use crate::ui::{InstantStates, Slider, icon, switch};
 
@@ -169,8 +167,9 @@ struct Declared {
     themes: Vec<(String, ThemeDeclared)>,
     /// The themes the last reading was for.
     read_for: Vec<String>,
-    /// The installed icon packs, by identifier.
-    icon_packs: Vec<String>,
+    /// The installed icon packs, by identifier; `None` until they have
+    /// been read.
+    icon_packs: Option<Vec<String>>,
     reading: Option<Task<()>>,
 }
 
@@ -334,7 +333,7 @@ impl Settings {
             let mut light = Spring::new(FADE, 1.);
             light.animate_to(0.);
             self.declared.lit = Some((item.clone(), light));
-            self.declared.seek = Some(item);
+            self.bring_into_sight(item);
         }
         cx.notify();
     }
@@ -358,7 +357,7 @@ impl Settings {
             this.update(cx, |this, cx| {
                 this.declared.read.extensions = Some(extensions);
                 this.declared.read.themes = themes;
-                this.declared.read.icon_packs = packs;
+                this.declared.read.icon_packs = Some(packs);
                 cx.notify();
             })
             .ok();
@@ -465,11 +464,17 @@ impl Settings {
         true
     }
 
-    /// Brings the card at `place` of the page into sight if it is the card
-    /// of `item` that was asked for.
-    fn seek(&mut self, item: &str, place: usize) {
+    /// Asks for what [`Self::seek`] names `item` to be brought into sight
+    /// once it is drawn.
+    pub(super) fn bring_into_sight(&mut self, item: String) {
+        self.declared.seek = Some(item);
+    }
+
+    /// Brings what stands at `place` of the page into sight, its top at
+    /// the top, if it is `item` that was asked for.
+    pub(super) fn seek(&mut self, item: &str, place: usize) {
         if self.declared.seek.as_deref() == Some(item) {
-            self.declared.scroll.scroll_to_item(place);
+            self.declared.scroll.scroll_to_top_of_item(place);
             self.declared.seek = None;
         }
     }
@@ -487,7 +492,7 @@ impl Settings {
     fn stackable(&self, stack: Stack) -> &[String] {
         match stack {
             Stack::Layers => &self.themes,
-            Stack::IconPacks => &self.declared.read.icon_packs,
+            Stack::IconPacks => self.declared.read.icon_packs.as_deref().unwrap_or_default(),
         }
     }
 
@@ -681,13 +686,6 @@ impl Settings {
         let mut cards = Vec::new();
         for extension in &extensions {
             let owner = Owner::Extension(extension.id.clone());
-            let affects = |decl: &OptionDecl| {
-                let names = extension.affected(&decl.key);
-                let names = names
-                    .into_iter()
-                    .map(|name| format!("{}.{name}", extension.id));
-                names.collect::<Vec<_>>()
-            };
             // An extension without settings or keys has nothing to show.
             if extension.settings.is_empty() && extension.shortcuts.is_empty() {
                 continue;
@@ -701,7 +699,6 @@ impl Settings {
                 &[],
                 None,
                 shortcuts_of(extension, &theme, language),
-                &affects,
                 config,
                 window,
                 cx,
@@ -745,12 +742,6 @@ impl Settings {
                 WALLPAPER_THEME => language.say("Wallpaper colors").to_owned(),
                 other => other.to_owned(),
             };
-            let affects = |decl: &OptionDecl| {
-                let groups = affected_groups(decl).into_iter();
-                groups
-                    .map(|group| language.say(group).to_owned())
-                    .collect::<Vec<_>>()
-            };
             let lacking = set.is_empty().then_some("This theme declares no settings.");
             let owner = Owner::Theme(name.clone());
             cards.push(self.declared_card(
@@ -760,7 +751,6 @@ impl Settings {
                 problems,
                 lacking,
                 None,
-                &affects,
                 config,
                 window,
                 cx,
@@ -796,7 +786,7 @@ impl Settings {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let packs = &self.declared.read.icon_packs;
+        let packs = self.stackable(Stack::IconPacks);
         let titles: Vec<SharedString> = packs.iter().cloned().map(SharedString::from).collect();
         self.stack_card(Stack::IconPacks, config, &titles, &|_| true, window, cx)
     }
@@ -847,12 +837,33 @@ impl Settings {
             offers.push(self.control(Control::AddLayer(stack, index), face, window, cx));
         }
         let texts = stack.texts();
-        let mut section =
-            card(&theme, language.say(texts.title)).child(note(&theme, language.say(texts.about)));
-        section = match (stacked.is_empty(), offers.is_empty()) {
-            (true, true) => section.child(note(&theme, language.say(texts.nothing))),
-            (true, false) => section.child(note(&theme, language.say(texts.empty))),
-            (false, _) => section.child(wrap(&theme).children(stacked)),
+        let section = card(&theme, language.say(texts.title));
+        // What can be put on it may not be known yet.
+        let known = match stack {
+            Stack::Layers => true,
+            Stack::IconPacks => self.declared.read.icon_packs.is_some(),
+        };
+        if stacked.is_empty() && offers.is_empty() {
+            if !known {
+                return section.into_any_element();
+            }
+            let lacking = match texts.nothing {
+                Lacking::Note(said) => note(&theme, language.say(said)).into_any_element(),
+                Lacking::Market(kind) => {
+                    let face = Face::Chip {
+                        text: language.say("Open the marketplace").into(),
+                        selected: false,
+                    };
+                    let open = self.control(Control::Market(kind), face, window, cx);
+                    wrap(&theme).child(open).into_any_element()
+                }
+            };
+            return section.child(lacking).into_any_element();
+        }
+        let mut section = section.child(note(&theme, language.say(texts.about)));
+        section = match stacked.is_empty() {
+            true => section.child(note(&theme, language.say(texts.empty))),
+            false => section.child(wrap(&theme).children(stacked)),
         };
         if !offers.is_empty() {
             section = section
@@ -863,8 +874,7 @@ impl Settings {
     }
 
     /// A card of the settings `set` declares for `owner`: each row with
-    /// its control, what it affects as `affects` names it, and Reset where
-    /// the file sets it; Reset all over them. `remark` is said under the
+    /// its control, and Reset where the file sets it; Reset all over them. `remark` is said under the
     /// settings, such as that there is nothing to set, and `problems` are
     /// the declarations left out.
     #[allow(clippy::too_many_arguments, reason = "the parts of one card")]
@@ -876,7 +886,6 @@ impl Settings {
         problems: &[String],
         remark: Option<&'static str>,
         footer: Option<AnyElement>,
-        affects: &dyn Fn(&OptionDecl) -> Vec<String>,
         config: &Config,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -925,7 +934,6 @@ impl Settings {
                 decl,
                 written.get(&decl.key),
                 resolved.get(&decl.key),
-                affects(decl),
                 window,
                 cx,
             );
@@ -959,15 +967,13 @@ impl Settings {
     }
 
     /// One declared setting: its label, Reset where the file sets it, its
-    /// control, what it does and what it affects.
-    #[allow(clippy::too_many_arguments, reason = "the parts of one row")]
+    /// control, and what it does.
     fn declared_row(
         &mut self,
         row: &RowKey,
         decl: &OptionDecl,
         written: Option<&toml::Value>,
         resolved: Option<&toml::Value>,
-        affected: Vec<String>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -986,17 +992,12 @@ impl Settings {
         let small = theme.typography.label_medium();
         let description = { decl.description.as_ref() }
             .map(|description| note(&theme, description.text(language)).text_size(small));
-        let affects = (!affected.is_empty()).then(|| {
-            let said = format!("{} {}", language.say("Affects:"), affected.join(", "));
-            note(&theme, said).text_size(small)
-        });
         div()
             .flex()
             .flex_col()
             .gap(theme.spacing.tiny)
             .child(line)
             .children(description)
-            .children(affects)
             .children(below)
             .into_any_element()
     }

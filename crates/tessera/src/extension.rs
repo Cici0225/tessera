@@ -73,8 +73,6 @@ pub fn installed_stamp() -> u64 {
 pub struct InstalledExtension {
     pub id: String,
     pub settings: OptionSet,
-    /// The names of its widgets.
-    pub widgets: Vec<String>,
     /// The keys it declares, which it is told of.
     pub shortcuts: Vec<ExtensionShortcut>,
 }
@@ -87,18 +85,6 @@ pub struct ExtensionShortcut {
     pub label: String,
     /// The keys it has unless the user binds others.
     pub keys: Option<String>,
-}
-
-impl InstalledExtension {
-    /// The names of the widgets the setting `key` affects: those it names,
-    /// or every widget of the extension where it names none.
-    pub fn affected(&self, key: &str) -> Vec<&str> {
-        let named = self.settings.get(key).map(|setting| &setting.affects);
-        match named {
-            Some(names) if !names.is_empty() => names.iter().map(String::as_str).collect(),
-            _ => self.widgets.iter().map(String::as_str).collect(),
-        }
-    }
 }
 
 /// The extensions in the `extensions` configuration directory, by
@@ -116,9 +102,6 @@ pub fn installed_extensions() -> Vec<InstalledExtension> {
         match Manifest::parse(&text) {
             Ok(manifest) => installed.push(InstalledExtension {
                 settings: manifest.declared(),
-                widgets: { manifest.widgets.iter() }
-                    .map(|widget| widget.name.clone())
-                    .collect(),
                 shortcuts: { manifest.shortcuts.iter() }
                     .map(|shortcut| ExtensionShortcut {
                         action: manifest.qualified(&shortcut.id),
@@ -702,19 +685,6 @@ mod tests {
         assert_eq!(started["kept"].1["minutes"], "30");
         assert_eq!(started["kept"].1["unit"], "celsius");
         assert!(!started.contains_key("not-loaded"));
-    }
-
-    #[test]
-    fn a_setting_affects_the_widgets_it_names_or_all_of_them() {
-        let manifest = Manifest::parse(DECLARING).unwrap();
-        let installed = InstalledExtension {
-            id: manifest.id.clone(),
-            settings: manifest.declared(),
-            widgets: vec!["now".to_owned(), "forecast".to_owned()],
-            shortcuts: Vec::new(),
-        };
-        assert_eq!(installed.affected("unit"), ["now"]);
-        assert_eq!(installed.affected("coins"), ["now", "forecast"]);
     }
 
     #[test]

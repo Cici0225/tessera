@@ -105,13 +105,14 @@ impl Startup {
         .detach();
     }
 
-    /// What the start did, as the settings say it.
-    pub fn told(cx: &App) -> &'static str {
+    /// What the settings say of who starts the programs: nothing while
+    /// Tessera starts them.
+    pub fn told(cx: &App) -> Option<&'static str> {
         match cx.try_global::<Self>() {
-            Some(Self::Starting) => "Tessera starts the programs that are on when you sign in.",
-            Some(Self::Off) => "Tessera starts none of them, as [startup] says run = false.",
+            Some(Self::Starting) => None,
+            Some(Self::Off) => Some("Tessera starts none of them, as [startup] says run = false."),
             Some(Self::BesideExplorer) | None => {
-                "Explorer starts these programs when you sign in; Tessera starts them only as the shell."
+                Some("Explorer starts them while it is the shell.")
             }
         }
     }

@@ -555,10 +555,6 @@ const RUSSIAN: &[(&str, &str)] = &[
         "Running now, click to pin:",
         "Запущены сейчас, нажмите, чтобы закрепить:",
     ),
-    (
-        "Applications are pinned to the `windows` widget, which the layout lacks.",
-        "Приложения закрепляются в виджете `windows`, которого нет в раскладке.",
-    ),
     ("Add", "Добавить"),
     // Arranging the widgets on the bars.
     ("Done", "Готово"),
@@ -579,7 +575,10 @@ const RUSSIAN: &[(&str, &str)] = &[
     ("Hides under windows", "Скрывается под окнами"),
     ("every display", "все экраны"),
     ("the primary display", "основной экран"),
-    ("Not in the layout", "Нет в раскладке"),
+    (
+        "None of the widgets set here is in the layout.",
+        "Виджетов, которые настраиваются здесь, нет в раскладке.",
+    ),
     // Settings: options of widgets.
     ("Clock", "Часы"),
     ("Format", "Формат"),
@@ -813,16 +812,12 @@ const RUSSIAN: &[(&str, &str)] = &[
         "Ни одна программа не запускается вместе с Windows.",
     ),
     (
-        "Tessera starts the programs that are on when you sign in.",
-        "Tessera запускает включённые программы при входе в систему.",
-    ),
-    (
         "Tessera starts none of them, as [startup] says run = false.",
         "Tessera не запускает ни одну из них: в [startup] указано run = false.",
     ),
     (
-        "Explorer starts these programs when you sign in; Tessera starts them only as the shell.",
-        "Эти программы при входе в систему запускает Проводник; Tessera запускает их, только когда она — оболочка.",
+        "Explorer starts them while it is the shell.",
+        "Их запускает Проводник, пока он — оболочка.",
     ),
     // The file manager: tabs, panes, places, views, search and renaming.
     ("Open in new tab", "Открыть в новой вкладке"),
@@ -1418,14 +1413,12 @@ const RUSSIAN: &[(&str, &str)] = &[
     ("Accent color", "Акцентный цвет"),
     ("Accent variant", "Вариант акцента"),
     ("Add a layer", "Добавить слой"),
-    ("Affects:", "Влияет на:"),
     ("As Windows", "Как в Windows"),
     ("Bar", "Панель"),
     ("Browse", "Обзор"),
     ("Comfortable", "Просторно"),
     ("Compact", "Компактно"),
     ("Corner roundness", "Скругление углов"),
-    ("Corners", "Углы"),
     ("Dark", "Тёмная"),
     ("Density", "Плотность"),
     (
@@ -1441,33 +1434,23 @@ const RUSSIAN: &[(&str, &str)] = &[
     ("Font", "Шрифт"),
     ("Height of the bar fields", "Высота полей панели"),
     ("Installed extensions", "Установленные расширения"),
-    ("Launcher", "Запуск приложений"),
     ("Layers", "Слои"),
     ("Light", "Светлая"),
-    ("Meters", "Индикаторы"),
-    ("Motion", "Движение"),
     (
         "Multiplies the height of the dock, its buttons and their icons.",
         "Умножает высоту панели задач, её кнопок и их значков.",
-    ),
-    (
-        "Multiplies the radii of the corners; fully round ones stay round.",
-        "Умножает радиусы углов; полностью круглые остаются круглыми.",
     ),
     ("No extension is installed.", "Расширения не установлены."),
     (
         "Nothing is stacked over the theme.",
         "Поверх темы ничего не наложено.",
     ),
-    ("Other", "Другое"),
     ("Reset all", "Сбросить всё"),
     ("Scheme", "Схема"),
-    ("Sliders", "Ползунки"),
     (
         "Some settings are declared wrongly and are left out:",
         "Некоторые настройки объявлены неверно и пропущены:",
     ),
-    ("Spacing", "Отступы"),
     (
         "The installed fonts are being read.",
         "Читаются установленные шрифты.",
@@ -1555,22 +1538,8 @@ const RUSSIAN: &[(&str, &str)] = &[
     ("Check for updates", "Проверить обновления"),
     ("Update all", "Обновить все"),
     ("Updates:", "Обновления:"),
-    (
-        "Register tessera:// links",
-        "Зарегистрировать ссылки tessera://",
-    ),
-    (
-        "Unregister tessera:// links",
-        "Отменить регистрацию ссылок tessera://",
-    ),
-    (
-        "tessera:// links open here.",
-        "Ссылки tessera:// открываются здесь.",
-    ),
-    (
-        "tessera:// links of registries can open here.",
-        "Ссылки tessera:// из реестров могут открываться здесь.",
-    ),
+    ("tessera:// links", "Ссылки tessera://"),
+    ("Open in Tessera", "Открывать в Tessera"),
     ("Install from a link", "Установка по ссылке"),
     ("From the registry", "Из реестра"),
     (
@@ -1625,10 +1594,7 @@ const RUSSIAN: &[(&str, &str)] = &[
         "Используемые наборы значков по порядку: значок даёт первый набор, в котором он есть для программы или типа файлов.",
     ),
     ("No icon pack is in use.", "Наборы значков не используются."),
-    (
-        "No icon pack is installed; the marketplace offers them.",
-        "Наборы значков не установлены; их предлагает магазин.",
-    ),
+    ("Open the marketplace", "Открыть магазин"),
     ("Use an icon pack", "Использовать набор значков"),
     // integration of wave 2: the shortcuts of extensions in the settings.
     ("Shortcuts", "Сочетания клавиш"),

@@ -10,6 +10,7 @@
 mod choose;
 mod controls;
 mod key_list;
+mod links;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
@@ -25,6 +26,7 @@ use gpui::{
 use crate::config::edit::{CardLength, ConfigFile, DEEDS, LAYOUTS, Place, Slot};
 use crate::config::{Config, Displays, Hiding, SurfaceConfig, WidgetSpec, config_dir};
 use crate::desk::{CardConfig, Corner};
+use crate::extension::registry::Kind as OfferKind;
 use crate::flyout::FlyoutPlace;
 use crate::i18n::Language;
 use crate::icons::AppIcons;
@@ -44,6 +46,7 @@ use crate::ui::{Pick, choice_row, icon, segment, state_layer, switch, text_width
 use choose::Offer;
 use controls::{DeclaredState, Deed, Owner, RowKey};
 use key_list::{Keys, Recording, deed_of};
+use links::Links;
 
 /// The directory of the configuration directory that holds theme files.
 const THEMES_DIRECTORY: &str = "themes";
@@ -168,10 +171,10 @@ impl Section {
     /// The kinds the marketplace shows in this part, if it has one: what
     /// changes the looks under Themes, what adds to the shell under
     /// Extensions.
-    fn market(self) -> Option<&'static [&'static str]> {
+    fn market(self) -> Option<&'static [OfferKind]> {
         match self {
-            Self::Themes => Some(&["themes", "icon-packs", "wallpapers"]),
-            Self::Extensions => Some(&["extensions", "tiling-layouts"]),
+            Self::Themes => Some(&[OfferKind::Theme, OfferKind::IconPack, OfferKind::Wallpaper]),
+            Self::Extensions => Some(&[OfferKind::Extension, OfferKind::TilingLayout]),
             _ => None,
         }
     }
@@ -773,6 +776,10 @@ enum Control {
     DropLayer(Stack, usize),
     /// Moves what is at this place of the stack up it, or down.
     ShiftLayer(Stack, usize, bool),
+    /// Shows the marketplace at what it offers of this kind.
+    Market(OfferKind),
+    /// Hands `tessera://` links to this Tessera, or takes them back.
+    Links,
 }
 
 /// What the settings keep in an order of its own, changed by the same
@@ -791,10 +798,18 @@ struct StackTexts {
     about: &'static str,
     /// Said when the stack holds nothing.
     empty: &'static str,
-    /// Said when it holds nothing and nothing can be put on it.
-    nothing: &'static str,
+    /// Shown, alone, when it holds nothing and nothing can be put on it.
+    nothing: Lacking,
     /// Over what can be put on it.
     add: &'static str,
+}
+
+/// What a card shows when there is nothing in it and nothing to put in it.
+#[derive(Clone, Copy)]
+enum Lacking {
+    Note(&'static str),
+    /// A button that shows the marketplace at what it offers of a kind.
+    Market(OfferKind),
 }
 
 impl Stack {
@@ -812,14 +827,14 @@ impl Stack {
                 title: "Layers",
                 about: "Themes stacked over the theme, in order: each changes only what it sets, and the last one wins.",
                 empty: "Nothing is stacked over the theme.",
-                nothing: "Nothing is stacked over the theme.",
+                nothing: Lacking::Note("Nothing is stacked over the theme."),
                 add: "Add a layer",
             },
             Self::IconPacks => StackTexts {
                 title: "Icon packs",
                 about: "The icon packs in use, in order: the first that has an icon for a program or a kind of file gives it.",
                 empty: "No icon pack is in use.",
-                nothing: "No icon pack is installed; the marketplace offers them.",
+                nothing: Lacking::Market(OfferKind::IconPack),
                 add: "Use an icon pack",
             },
         }
@@ -1098,8 +1113,10 @@ pub struct Settings {
     mark: Spring,
     /// 0 when a part is chosen, 1 once its cards have arrived.
     arrival: Spring,
-    /// 1 for each switch that is on, by the place of its setting.
-    switches: HashMap<usize, Spring>,
+    /// 1 for each switch that is on, by the control that flips it.
+    switches: HashMap<Control, Spring>,
+    /// Whether `tessera://` links are handed to this Tessera.
+    links: Links,
     /// The outlines of the arrangements Tessera comes with.
     layouts: Vec<Vec<(ScreenEdge, f32)>>,
     /// The marketplaces of the parts that have one, made when first shown.
@@ -1166,6 +1183,7 @@ impl Settings {
             mark: Spring::new(motion.spatial_fast, 0.),
             arrival,
             switches: HashMap::new(),
+            links: Links::default(),
             layouts: layouts.collect(),
             markets: HashMap::new(),
             failure: None,
@@ -1195,6 +1213,7 @@ impl Settings {
         }
         this.look_around(cx);
         this.read_declared(cx);
+        this.ask_about_links(cx);
         this.arrive(cx);
         this
     }
@@ -1306,7 +1325,7 @@ impl Settings {
             && !self.markets.contains_key(&section)
         {
             let mut options = toml::Table::new();
-            let shown = shown.iter().map(|&kind| toml::Value::from(kind));
+            let shown = shown.iter().map(|kind| toml::Value::from(kind.name()));
             options.insert(
                 MARKETPLACE_SHOWS.to_owned(),
                 toml::Value::Array(shown.collect()),
@@ -1334,6 +1353,22 @@ impl Settings {
         cx.notify();
     }
 
+    /// Shows the part whose marketplace offers `kind`, at its tab, with
+    /// the marketplace brought into sight.
+    fn show_market(&mut self, kind: OfferKind, cx: &mut Context<Self>) {
+        let offers =
+            |section: &Section| section.market().is_some_and(|kinds| kinds.contains(&kind));
+        let Some(section) = Section::ALL.into_iter().find(offers) else {
+            return;
+        };
+        self.show(section, cx);
+        let market = self.markets.get(&section).cloned();
+        if let Some(market) = market.and_then(|market| market.downcast::<Marketplace>().ok()) {
+            market.update(cx, |market, cx| market.show_kind(kind, cx));
+            self.bring_into_sight(MARKETPLACE_WIDGET.to_owned());
+        }
+    }
+
     fn act(&mut self, control: &Control, cx: &mut Context<Self>) {
         // An answer taken from a menu closes it; its opener closes it too,
         // below.
@@ -1349,6 +1384,8 @@ impl Settings {
         }
         match *control {
             Control::Section(section) => self.show(section, cx),
+            Control::Market(kind) => self.show_market(kind, cx),
+            Control::Links => self.toggle_links(cx),
             Control::Quit => cx.quit(),
             Control::Restart => crate::shell::restart(cx),
             Control::Layout(index) => {
@@ -2290,36 +2327,48 @@ impl Settings {
                     .into_any_element()
             }
             Kind::Switch { on, off } => {
-                let is_on = f32::from(u8::from(Kind::is_on(on, off, current.as_ref())));
-                let spring = self
-                    .switches
-                    .entry(index)
-                    .or_insert_with(|| Spring::new(theme.motion.spatial_fast, is_on));
-                if spring.target() != is_on {
-                    spring.animate_to(is_on);
-                }
-                let travel = spring.value(window);
-                let control = Control::Toggle(index);
-                let state = self
-                    .interactions
-                    .entry(control.clone())
-                    .or_insert_with(|| Interaction::new(&theme.motion))
-                    .state(window);
-                let action = control.clone();
-                let id = SharedString::from(format!("{control:?}"));
-                let switch = switch(&theme, id, travel, state)
-                    .keyboard_stop(&self.stops.of(control.clone(), cx), window, cx)
-                    .on_click(cx.listener(move |this, _, _, cx| this.act(&action, cx)));
-                Interaction::track(switch, cx, move |this: &mut Self| {
-                    this.interactions.get_mut(&control)
-                })
-                .into_any_element()
+                let is_on = Kind::is_on(on, off, current.as_ref());
+                self.switch_of(Control::Toggle(index), is_on, window, cx)
             }
         }
     }
 
+    /// A switch that `control` flips, sliding to where `on` says.
+    fn switch_of(
+        &mut self,
+        control: Control,
+        on: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let theme = *cx.global::<Theme>();
+        let on = f32::from(u8::from(on));
+        let spring = { self.switches.entry(control.clone()) }
+            .or_insert_with(|| Spring::new(theme.motion.spatial_fast, on));
+        if spring.target() != on {
+            spring.animate_to(on);
+        }
+        let travel = spring.value(window);
+        let state = self
+            .interactions
+            .entry(control.clone())
+            .or_insert_with(|| Interaction::new(&theme.motion))
+            .state(window);
+        let action = control.clone();
+        let id = SharedString::from(format!("{control:?}"));
+        let switch = switch(&theme, id, travel, state)
+            .keyboard_stop(&self.stops.of(control.clone(), cx), window, cx)
+            .on_click(cx.listener(move |this, _, _, cx| this.act(&action, cx)));
+        Interaction::track(switch, cx, move |this: &mut Self| {
+            this.interactions.get_mut(&control)
+        })
+        .into_any_element()
+    }
+
     /// The cards of the settings of `section`: those that follow each
-    /// other with the same card stand on one.
+    /// other with the same card stand on one. A setting of a widget the
+    /// layout lacks is left out, and a card named as its part is not
+    /// titled again.
     fn setting_cards(
         &mut self,
         section: Section,
@@ -2331,27 +2380,24 @@ impl Settings {
         let language = Language::of(cx);
         let mut cards: Vec<(&'static str, usize, gpui::Div)> = Vec::new();
         for (index, setting) in SETTINGS.iter().enumerate() {
-            if setting.section != section {
-                continue;
-            }
-            if cards.last().is_none_or(|(name, ..)| *name != setting.card) {
-                cards.push((setting.card, 1, card(&theme, language.say(setting.card))));
-            }
             let missing = match setting.target {
                 Target::Widget(widget, _) => config.widget(widget).is_none(),
                 _ => false,
             };
+            if setting.section != section || missing {
+                continue;
+            }
+            if cards.last().is_none_or(|(name, ..)| *name != setting.card) {
+                let titled = setting.card != section.title();
+                let title = titled.then(|| heading(&theme, language.say(setting.card)));
+                let card = ground(&theme).children(title);
+                cards.push((setting.card, usize::from(titled), card));
+            }
             let hidden = !setting.shown.now(config);
-            let line = if missing {
-                // Said once for the card, however many settings it has.
-                let said = cards.last().is_some_and(|(_, weight, _)| *weight > 1);
-                (!said).then(|| note(&theme, language.say("Not in the layout")))
-            } else if hidden {
-                None
-            } else {
+            let line = (!hidden).then(|| {
                 let chooser = self.chooser(index, window, cx);
-                Some(line(&theme, language.say(setting.title), chooser))
-            };
+                line(&theme, language.say(setting.title), chooser)
+            });
             let Some((_, weight, card)) = cards.pop() else {
                 continue;
             };
@@ -2500,9 +2546,11 @@ impl Settings {
             Section::General => {
                 shared.push(self.arrangements(config, window, cx));
                 shared.push(self.languages(window, cx));
-                // A note, a line of packs and one of those to use.
+                // A note, a line of packs and one of those to use, as most
+                // often; with none installed, only a button.
                 shared.push((4, self.icon_packs_card(config, window, cx)));
                 shared.push(self.startup(&theme, language, cx));
+                shared.extend(self.links_card(window, cx));
             }
             Section::Bars => {
                 wide.push(self.arranging(window, cx));
@@ -2516,16 +2564,8 @@ impl Settings {
                     wide.push(self.desk_card(index, card, window, cx));
                 }
             }
-            Section::Dock => wide.push(match config.pinned() {
-                Some(pins) => self.pins(&pins, window, cx),
-                None => {
-                    let lacking =
-                        "Applications are pinned to the `windows` widget, which the layout lacks.";
-                    card(&theme, language.say("Pinned applications"))
-                        .child(note(&theme, language.say(lacking)))
-                        .into_any_element()
-                }
-            }),
+            // Applications are pinned to the `windows` widget.
+            Section::Dock => wide.extend(config.pinned().map(|pins| self.pins(&pins, window, cx))),
             Section::Keys => wide.push(self.keys(&config.keys, window, cx)),
             Section::Themes => {
                 wide.push(self.themes(config.theme.as_deref(), window, cx));
@@ -2539,6 +2579,12 @@ impl Settings {
             Section::Widgets | Section::Tray | Section::Windows => {}
         }
         shared.extend(self.setting_cards(section, config, window, cx));
+        // A part that sets only widgets is left empty without them.
+        let of_widgets = matches!(section, Section::Widgets | Section::Dock | Section::Tray);
+        if of_widgets && wide.is_empty() && shared.is_empty() {
+            let lacking = "None of the widgets set here is in the layout.";
+            wide.push(note(&theme, language.say(lacking)).into_any_element());
+        }
         (wide, shared)
     }
 }
@@ -2575,6 +2621,11 @@ fn stepper_room(shows: &[SharedString], least: Pixels, theme: &Theme, window: &W
 
 /// A card: a rounded field with the title of what it holds.
 fn card(theme: &Theme, title: impl Into<SharedString>) -> gpui::Div {
+    ground(theme).child(heading(theme, title))
+}
+
+/// The rounded field of a card, without a title.
+fn ground(theme: &Theme) -> gpui::Div {
     div()
         .p(theme.spacing.medium)
         .flex()
@@ -2582,7 +2633,6 @@ fn card(theme: &Theme, title: impl Into<SharedString>) -> gpui::Div {
         .gap(theme.spacing.small + theme.spacing.tiny)
         .rounded(theme.card_radius())
         .bg(theme.colors.surface_container_highest)
-        .child(heading(theme, title))
 }
 
 /// The title of a part of the settings.
@@ -2638,9 +2688,10 @@ impl Render for Settings {
             let (wide, shared) = self.cards(&config, window, cx);
             let count = wide.len() + shared.len() + 1;
             let before = wide.len();
+            let columned = !shared.is_empty();
             let wide = wide.into_iter().enumerate();
             page = page.children(wide.map(|(index, card)| arriving(index, count, card)));
-            if !shared.is_empty() {
+            if columned {
                 let columns = masonry(shared).map(|column| {
                     let cards = column.into_iter();
                     let cards = cards.map(|(index, card)| arriving(before + index, count, card));
@@ -2663,6 +2714,8 @@ impl Render for Settings {
             // The marketplace follows the cards, in the one scroll of the
             // page.
             if let Some(market) = self.markets.get(&self.section).cloned() {
+                let place = usize::from(self.failure.is_some()) + before + usize::from(columned);
+                self.seek(MARKETPLACE_WIDGET, place);
                 page = page.child(arriving(count - 1, count, market.into_any_element()));
             }
         }

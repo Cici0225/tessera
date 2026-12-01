@@ -65,7 +65,6 @@ choices = [
 key = "corners"
 kind = "slider"
 label = "Corner roundness"
-description = "Multiplies the radii of the corners; fully round ones stay round."
 min = 0
 max = 2
 step = 0.1
@@ -579,42 +578,6 @@ fn source(name: &str) -> Option<ThemeFile> {
         report!("theme `{name}` is not loaded, it is left out");
     }
     file
-}
-
-/// What a group of tokens is called in the settings: what a setting of a
-/// theme that changes the token at `path` is said to affect.
-pub fn token_group(path: &str) -> &'static str {
-    match path.split('.').next().unwrap_or_default() {
-        "seed" | "scheme" | "colors" => "Colors",
-        "shape" => "Corners",
-        "spacing" => "Spacing",
-        "typography" => "Font",
-        "motion" => "Motion",
-        "bar" => "Bar",
-        "dock" => "Dock",
-        "calendar" => "Calendar",
-        "slider" => "Sliders",
-        "meter" => "Meters",
-        "launcher" => "Launcher",
-        _ => "Other",
-    }
-}
-
-/// The groups of tokens `setting` changes, each once, in the order they
-/// first appear.
-pub fn affected_groups(setting: &OptionDecl) -> Vec<&'static str> {
-    let overlays = { setting.choices.iter() }.filter_map(|choice| choice.overlay.as_ref());
-    let overlaid = overlays.flat_map(|overlay| overlay.keys().map(String::as_str));
-    let paths = { setting.affects.iter().chain(&setting.scale) }
-        .map(String::as_str)
-        .chain(overlaid);
-    let mut groups = Vec::new();
-    for group in paths.map(token_group) {
-        if !groups.contains(&group) {
-            groups.push(group);
-        }
-    }
-    groups
 }
 
 /// `value` put at the token `path`, such as `colors.primary`, as a theme
@@ -1460,8 +1423,6 @@ mod tests {
             plain.colors.outline,
             tonal::roles([0xff, 0, 0], false).outline
         );
-        let groups = affected_groups(&theme_file.declared().0.decls[0]);
-        assert!(groups.len() == 2 && groups.contains(&"Colors") && groups.contains(&"Bar"));
     }
 
     #[test]

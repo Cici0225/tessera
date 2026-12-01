@@ -261,11 +261,11 @@ impl Render for StartupApps {
             .flex()
             .flex_col()
             .gap(theme.spacing.small)
-            .child(
+            .children(Startup::told(cx).map(|told| {
                 div()
                     .text_color(theme.colors.on_surface_variant)
-                    .child(language.say(Startup::told(cx))),
-            )
+                    .child(language.say(told))
+            }))
             .children(self.failure.clone().map(|failure| {
                 div()
                     .font_weight(FontWeight::MEDIUM)

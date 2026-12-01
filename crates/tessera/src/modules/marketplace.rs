@@ -32,7 +32,6 @@ use crate::icons::{AppIcons, Icon, image_of_bytes};
 use crate::module::{Module, WidgetRegistry};
 use crate::modules::Settings;
 use crate::motion::{Interaction, InteractionState, Spring};
-use crate::platform::UriScheme;
 use crate::shell::Shell;
 use crate::theme::Theme;
 use crate::ui::{one_line, state_layer};
@@ -368,13 +367,8 @@ pub struct Marketplace {
     rows: Vec<Row>,
     /// What is installed and offered by no registry that was read.
     others: Vec<Installed>,
-    /// Whether `tessera://` links are handed to this Tessera; `None`
-    /// until that is known.
-    links: Option<bool>,
-    /// Why the last change in the head of the marketplace failed.
-    failure: Option<SharedString>,
-    /// Check for updates, update all, and the registration of links.
-    controls: [Interaction; 3],
+    /// Check for updates, and update all.
+    controls: [Interaction; 2],
     tabs: Vec<Interaction>,
 }
 
@@ -425,15 +419,12 @@ impl Marketplace {
             problems: Vec::new(),
             rows: Vec::new(),
             others: Vec::new(),
-            links: None,
-            failure: None,
-            controls: [Interaction::new(&motion); 3],
+            controls: [Interaction::new(&motion); 2],
         };
         cx.observe_global::<Updates>(|this: &mut Self, cx| this.follow(cx))
             .detach();
         Updates::check_if_stale(cx);
         this.follow(cx);
-        this.ask_about_links(cx);
         this
     }
 
@@ -534,56 +525,12 @@ impl Marketplace {
         }
     }
 
-    /// Learns, away from the user interface, whether links are handed to
-    /// this Tessera.
-    fn ask_about_links(&mut self, cx: &mut Context<Self>) {
-        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
-            let registered = cx
-                .background_executor()
-                .spawn(async { UriScheme::registered() })
-                .await;
-            this.update(cx, |this, cx| {
-                this.links = Some(registered);
-                cx.notify();
-            })
-            .ok();
-        })
-        .detach();
-    }
-
-    /// Registers `tessera://` links for this Tessera, or takes them back.
-    fn toggle_links(&mut self, _: usize, cx: &mut Context<Self>) {
-        let Some(registered) = self.links.take() else {
-            return;
-        };
-        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
-            let done = cx
-                .background_executor()
-                .spawn(async move {
-                    match registered {
-                        true => UriScheme::unregister(),
-                        false => UriScheme::register(),
-                    }
-                    .map(|()| !registered)
-                })
-                .await;
-            this.update(cx, |this, cx| {
-                match done {
-                    Ok(now) => {
-                        this.links = Some(now);
-                        this.failure = None;
-                    }
-                    Err(error) => {
-                        this.links = Some(registered);
-                        this.failure = Some(format!("{error:#}").into());
-                    }
-                }
-                cx.notify();
-            })
-            .ok();
-        })
-        .detach();
-        cx.notify();
+    /// Shows the tab of `kind`, where the marketplace has one.
+    pub fn show_kind(&mut self, kind: Kind, cx: &mut Context<Self>) {
+        if self.kinds.contains(&kind) {
+            self.kind = kind;
+            cx.notify();
+        }
     }
 
     /// Downloads every update of what is shown here. An update is
@@ -1297,10 +1244,7 @@ impl Marketplace {
                     false => theme.colors.on_surface_variant,
                 })
                 .bg(state_layer(theme, base, state))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.kind = kind;
-                    cx.notify();
-                }))
+                .on_click(cx.listener(move |this, _, _, cx| this.show_kind(kind, cx)))
                 .child(label);
             Interaction::track(tab, cx, move |this: &mut Self| this.tabs.get_mut(index))
                 .into_any_element()
@@ -1393,7 +1337,7 @@ impl Render for Marketplace {
             .children(update_all)
             .children(check);
         let tabs = (self.kinds.len() > 1).then(|| self.render_tabs(window, &theme, cx));
-        let problems = self.problems.iter().chain(&self.failure).map(|problem| {
+        let problems = self.problems.iter().map(|problem| {
             div()
                 .flex_none()
                 .pb(theme.spacing.tiny)
@@ -1402,27 +1346,6 @@ impl Render for Marketplace {
                 .child(problem.clone())
         });
         let problems: Vec<_> = problems.collect();
-        let links = self.links.map(|registered| {
-            let (said, label) = match registered {
-                true => ("tessera:// links open here.", "Unregister tessera:// links"),
-                false => (
-                    "tessera:// links of registries can open here.",
-                    "Register tessera:// links",
-                ),
-            };
-            div()
-                .flex_none()
-                .pt(theme.spacing.small)
-                .flex()
-                .flex_wrap()
-                .items_center()
-                .gap(theme.spacing.small)
-                .text_size(caption_size)
-                .text_color(theme.colors.on_surface_variant)
-                .child(div().flex_1().child(language.say(said)))
-                .child(self.control(2, label, false, Self::toggle_links, window, cx))
-        });
-
         let list = self.offered(cards, reading, &theme, language);
         div()
             .flex()
@@ -1432,7 +1355,6 @@ impl Render for Marketplace {
             .child(header)
             .children(problems)
             .child(list)
-            .children(links)
     }
 }
 
