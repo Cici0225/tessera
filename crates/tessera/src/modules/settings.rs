@@ -49,6 +49,11 @@ const THEMES_DIRECTORY: &str = "themes";
 
 /// The height of a chip.
 const CHIP_HEIGHT: Pixels = px(28.);
+
+/// How far the text of a chip keeps from its sides.
+fn chip_padding(theme: &Theme) -> Pixels {
+    theme.spacing.small + theme.spacing.tiny
+}
 /// The side of a round button in a chip or row, the least a pointer
 /// target is given.
 const SMALL_BUTTON: Pixels = px(24.);
@@ -909,6 +914,14 @@ fn line_of(theme: &Theme, label: gpui::Div, chooser: impl IntoElement) -> gpui::
         .child(first_row().flex_none().child(chooser))
 }
 
+/// Where a card stands on the page: across it, or in one of the two
+/// columns the cards of settings share.
+#[derive(Clone, Copy)]
+enum Across {
+    Page,
+    Column,
+}
+
 /// What widgets are added to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 enum Holder {
@@ -929,6 +942,12 @@ enum Menu {
     Answer(usize),
     /// The key the combination at this place ends with.
     Key(usize),
+    /// When the surface at this place hides.
+    Hiding(usize),
+    /// The corner the card of the desktop at this place stands at.
+    Corner(usize),
+    /// The displays that card is shown on.
+    Displays(usize),
 }
 
 /// How a control looks.
@@ -1040,7 +1059,7 @@ impl Render for Lifted {
         let theme = *cx.global::<Theme>();
         div()
             .h(CHIP_HEIGHT)
-            .px(theme.spacing.small + theme.spacing.tiny)
+            .px(chip_padding(&theme))
             .flex()
             .items_center()
             .rounded(theme.shape.full)
@@ -1634,7 +1653,7 @@ impl Settings {
                 };
                 round()
                     .h(CHIP_HEIGHT)
-                    .px(theme.spacing.small + theme.spacing.tiny)
+                    .px(chip_padding(&theme))
                     .bg(state_layer(&theme, base, state))
                     .text_color(color)
                     .child(text)
@@ -1686,7 +1705,7 @@ impl Settings {
         div()
             .flex_none()
             .h(CHIP_HEIGHT)
-            .pl(theme.spacing.small + theme.spacing.tiny)
+            .pl(chip_padding(&theme))
             .pr(theme.spacing.tiny)
             .flex()
             .items_center()
@@ -1747,7 +1766,7 @@ impl Settings {
             .id(SharedString::from(format!("{grab:?}")))
             .flex_none()
             .h(CHIP_HEIGHT)
-            .pl(theme.spacing.small + theme.spacing.tiny)
+            .pl(chip_padding(&theme))
             .pr(theme.spacing.tiny)
             .flex()
             .items_center()
@@ -1888,18 +1907,20 @@ impl Settings {
             let list = self.offers(Holder::Slot(index, slot), window, cx);
             offers = offers.or(list);
         }
-        let mut hiding = Vec::new();
-        for (label, hide) in [
+        let hidings = [
             ("Always shown", Hiding::Never),
             ("Hides by itself", Hiding::Pointer),
             ("Hides under windows", Hiding::Overlap),
-        ] {
-            let face = Face::Chip {
-                text: language.say(label).into(),
-                selected: surface.hide == hide,
-            };
-            hiding.push(self.control(Control::SurfaceHide(index, hide), face, window, cx));
-        }
+        ]
+        .map(|(label, hide)| Offer {
+            text: language.say(label).into(),
+            control: Control::SurfaceHide(index, hide),
+            chosen: surface.hide == hide,
+        });
+        let title = language.say("Hiding");
+        let room = self.room_beside(title, Across::Page, &theme, window);
+        let menu = Control::Menu(Menu::Hiding(index));
+        let hiding = self.one_of(menu, hidings.into(), room, window, cx);
         card(&theme, surface_title(surface, language))
             .child(
                 div()
@@ -1909,22 +1930,7 @@ impl Settings {
                     .children(zones),
             )
             .children(offers)
-            .child(
-                div()
-                    .flex()
-                    .items_start()
-                    .gap(theme.spacing.small)
-                    .child(
-                        div()
-                            .flex_none()
-                            .h(CHIP_HEIGHT)
-                            .flex()
-                            .items_center()
-                            .text_color(theme.colors.on_surface_variant)
-                            .child(language.say("Hiding")),
-                    )
-                    .child(wrap(&theme).flex_1().children(hiding)),
-            )
+            .child(line(&theme, title, hiding))
             .into_any_element()
     }
 
@@ -2044,33 +2050,33 @@ impl Settings {
         let title = format!("{} {}", language.say("Card"), index + 1);
         let mut section = card(&theme, title);
 
-        let mut corners = Vec::new();
-        for (at, corner) in Corner::ALL.into_iter().enumerate() {
-            let face = Face::Chip {
+        let offers = { Corner::ALL.into_iter().enumerate() }
+            .map(|(at, corner)| Offer {
                 text: language.say(corner.label()).into(),
-                selected: config.corner == corner,
-            };
-            corners.push(self.control(Control::CardCorner(index, at), face, window, cx));
-        }
-        let corners = wrap(&theme).justify_end().children(corners);
-        section = section.child(line("Place", corners.into_any_element()));
+                control: Control::CardCorner(index, at),
+                chosen: config.corner == corner,
+            })
+            .collect();
+        let room = self.room_beside(language.say("Place"), Across::Page, &theme, window);
+        let corners = self.one_of(Control::Menu(Menu::Corner(index)), offers, room, window, cx);
+        section = section.child(line("Place", corners));
 
-        let mut displays = Vec::new();
-        for (label, primary) in [("All displays", false), ("Primary display", true)] {
-            let face = Face::Chip {
+        let offers =
+            [("All displays", false), ("Primary display", true)].map(|(label, primary)| Offer {
                 text: language.say(label).into(),
+                control: Control::CardDisplays(index, primary),
                 // Others and chosen displays are neither of these.
-                selected: config.displays
+                chosen: config.displays
                     == if primary {
                         Displays::Primary
                     } else {
                         Displays::All
                     },
-            };
-            displays.push(self.control(Control::CardDisplays(index, primary), face, window, cx));
-        }
-        let displays = wrap(&theme).justify_end().children(displays);
-        section = section.child(line("Displays", displays.into_any_element()));
+            });
+        let room = self.room_beside(language.say("Displays"), Across::Page, &theme, window);
+        let menu = Control::Menu(Menu::Displays(index));
+        let displays = self.one_of(menu, offers.into(), room, window, cx);
+        section = section.child(line("Displays", displays));
 
         for length in CardLength::ALL {
             let now = match length {
@@ -2213,14 +2219,15 @@ impl Settings {
                 chosen: now == Some(key),
             })
             .collect();
-        let pick = self.one_of(Control::Menu(Menu::Key(index)), offers, window, cx);
+        let room = self.room_beside(language.say("Key"), Across::Page, &theme, window);
+        let pick = self.one_of(Control::Menu(Menu::Key(index)), offers, room, window, cx);
         section = section.child(line(&theme, language.say("Key"), pick));
 
         let deed = deed_of(key);
         let kind = deed.as_ref().map(|(kind, _)| *kind);
         // A program and an action are shown where the file has one and not
         // offered.
-        let offers = { DEED_TITLES.into_iter().enumerate() }
+        let offers: Vec<Offer> = { DEED_TITLES.into_iter().enumerate() }
             .filter(|&(at, _)| (at != DEED_RUN && at != DEED_ACTION) || kind == Some(at))
             .map(|(at, title)| Offer {
                 text: language.say(title).into(),
@@ -2228,7 +2235,11 @@ impl Settings {
                 chosen: kind == Some(at),
             })
             .collect();
-        let deeds = self.one_of(Control::Menu(Menu::Deed(index)), offers, window, cx);
+        let room = self.room_beside(language.say("Does"), Across::Page, &theme, window);
+        // What the deed is done with has the room the deed leaves.
+        let deed_width = self.opener_width(&choose::shown(&offers), &theme, window);
+        let room_with = room - deed_width - theme.spacing.tiny;
+        let deeds = self.one_of(Control::Menu(Menu::Deed(index)), offers, room, window, cx);
         let by_hand = deed
             .as_ref()
             .filter(|(kind, _)| *kind == DEED_RUN || *kind == DEED_ACTION);
@@ -2244,7 +2255,8 @@ impl Settings {
                         chosen: answer == *value,
                     })
                     .collect();
-                self.one_of(Control::Menu(Menu::Answer(index)), offers, window, cx)
+                let menu = Control::Menu(Menu::Answer(index));
+                self.one_of(menu, offers, room_with, window, cx)
             });
         let does = { div().flex().items_center().gap(theme.spacing.tiny) }
             .child(deeds)
@@ -2418,6 +2430,36 @@ impl Settings {
         (3, card.into_any_element())
     }
 
+    /// How wide what stands beside `label` on a line of a card standing
+    /// `across` the page may be. The page is as wide as it was laid out
+    /// last; before that, it is taken to fill the window beside the rail.
+    fn room_beside(
+        &self,
+        label: impl Into<SharedString>,
+        across: Across,
+        theme: &Theme,
+        window: &Window,
+    ) -> Pixels {
+        let laid = self.declared.scroll.bounds().size.width;
+        let page = if laid > px(0.) {
+            laid
+        } else {
+            window.viewport_size().width - RAIL_WIDTH - theme.spacing.medium * 3.
+        };
+        let card = match across {
+            Across::Page => page,
+            Across::Column => (page - theme.spacing.medium) / 2.,
+        };
+        let typography = theme.typography;
+        let label = text_width(
+            &label.into(),
+            typography.family,
+            typography.label_size,
+            window,
+        );
+        card - theme.spacing.medium * 2. - label - theme.spacing.small
+    }
+
     /// What chooses the setting at `index`.
     fn chooser(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let theme = *cx.global::<Theme>();
@@ -2437,7 +2479,9 @@ impl Settings {
         match setting.kind {
             Kind::Choice(answers) => {
                 let menu = Control::Menu(Menu::Setting(index));
-                self.one_of(menu, offers(answers), window, cx)
+                let room =
+                    self.room_beside(language.say(setting.title), Across::Column, &theme, window);
+                self.one_of(menu, offers(answers), room, window, cx)
             }
             Kind::Grid(answers) => self.place_grid(offers(answers), window, cx),
             Kind::Count {

@@ -20,8 +20,9 @@ use gpui::{
 };
 
 use super::{
-    CHIP_HEIGHT, CHIP_MARK, CHIP_TINT, Control, Face, ICON_LESS, ICON_MORE, ICON_REMOVE, LIFTED,
-    Lifted, Offer, SMALL_BUTTON, Section, Settings, Stack, card, line_of, note, stepper_room, wrap,
+    Across, CHIP_HEIGHT, CHIP_MARK, CHIP_TINT, Control, Face, ICON_LESS, ICON_MORE, ICON_REMOVE,
+    LIFTED, Lifted, Offer, SMALL_BUTTON, Section, Settings, Stack, card, chip_padding, line_of,
+    note, stepper_room, wrap,
 };
 use crate::config::Config;
 use crate::config::edit::ConfigFile;
@@ -1013,6 +1014,14 @@ impl Settings {
     ) -> (Option<AnyElement>, Option<AnyElement>) {
         let theme = *cx.global::<Theme>();
         let language = Language::of(cx);
+        // What the label leaves, and Reset where the file sets it.
+        let reset = if written.is_some() {
+            SMALL_BUTTON + theme.spacing.tiny
+        } else {
+            px(0.)
+        };
+        let label = decl.label.text(language);
+        let room = self.room_beside(label, Across::Page, &theme, window) - reset;
         let unset_label = || {
             decl.unset_label.as_ref().map_or_else(
                 || language.say("Default").to_owned(),
@@ -1035,7 +1044,7 @@ impl Settings {
                         chosen,
                     })
                     .collect();
-                let chooser = self.one_of(deed(Deed::Open), offers, window, cx);
+                let chooser = self.one_of(deed(Deed::Open), offers, room, window, cx);
                 (Some(chooser), None)
             }
             Kind::Toggle => {
@@ -1096,7 +1105,7 @@ impl Settings {
                         chosen,
                     })
                     .collect();
-                let chooser = self.one_of(deed(Deed::Open), offers, window, cx);
+                let chooser = self.one_of(deed(Deed::Open), offers, room, window, cx);
                 (Some(chooser), None)
             }
             Kind::Number => {
@@ -1301,7 +1310,7 @@ fn chip(theme: &Theme, text: String, buttons: Vec<AnyElement>) -> AnyElement {
     div()
         .flex_none()
         .h(CHIP_HEIGHT)
-        .pl(theme.spacing.small + theme.spacing.tiny)
+        .pl(chip_padding(theme))
         .pr(theme.spacing.tiny)
         .flex()
         .items_center()

@@ -2,10 +2,10 @@
 // Copyright (C) 2026 Tessera contributors.
 
 //! How one answer of several is chosen, by the rule of the settings of
-//! Windows 11 and of Material 3: a few short answers stand side by side
-//! as a segmented button, more or longer ones are offered in a menu that
-//! opens from a button showing the answer chosen. A place of the screen
-//! is chosen on a grid of three by three.
+//! Windows 11 and of Material 3: a few answers that fit beside their label
+//! stand side by side as a segmented button, more or longer ones are
+//! offered in a menu that opens from a button showing the answer chosen.
+//! A place of the screen is chosen on a grid of three by three.
 
 use gpui::{
     AnyElement, Context, Corner, InteractiveElement, IntoElement, MouseButton, ParentElement,
@@ -13,16 +13,12 @@ use gpui::{
     point, px,
 };
 
-use super::{CHIP_HEIGHT, Control, Face, Settings};
+use super::{CHIP_HEIGHT, Control, Face, Settings, chip_padding};
 use crate::theme::Theme;
-use crate::ui::{icon, text_width};
+use crate::ui::{icon, segmented_width, text_width};
 
 /// The most answers that stand side by side.
 const SEGMENTS: usize = 3;
-/// How wide the labels of answers that stand side by side may be
-/// together; longer ones go in a menu, so that the line keeps room for
-/// what it sets.
-const SEGMENTS_ROOM: Pixels = px(160.);
 
 /// How far a menu keeps from the edges of the window, and from the
 /// button that opens it.
@@ -51,27 +47,35 @@ pub(super) struct Offer {
     pub chosen: bool,
 }
 
-/// Whether answers whose labels are `widths` wide stand side by side
-/// rather than in a menu.
-fn side_by_side(widths: &[Pixels]) -> bool {
-    let together = widths.iter().fold(px(0.), |sum, &width| sum + width);
-    widths.len() <= SEGMENTS && together <= SEGMENTS_ROOM
+/// What the button that opens a menu of `offers` says: the answer chosen.
+pub(super) fn shown(offers: &[Offer]) -> SharedString {
+    { offers.iter() }
+        .find(|offer| offer.chosen)
+        .map_or_else(|| SharedString::new_static("?"), |offer| offer.text.clone())
+}
+
+/// Whether `count` answers stand side by side rather than in a menu, as
+/// a segmented button `width` wide where a line leaves `room` for it.
+fn side_by_side(count: usize, width: Pixels, room: Pixels) -> bool {
+    count <= SEGMENTS && width <= room
 }
 
 impl Settings {
-    /// What chooses one of `offers`: a segmented button where they are few
-    /// and short, else a button that shows the answer chosen and opens
-    /// the menu of all of them, which `opener` opens and closes.
+    /// What chooses one of `offers` where a line leaves `room` for it: a
+    /// segmented button where they are few and fit, else a button that
+    /// shows the answer chosen and opens the menu of all of them, which
+    /// `opener` opens and closes.
     pub(super) fn one_of(
         &mut self,
         opener: Control,
         offers: Vec<Offer>,
+        room: Pixels,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let theme = *cx.global::<Theme>();
         let typography = theme.typography;
-        let widths: Vec<Pixels> = { offers.iter() }
+        let texts: Vec<Pixels> = { offers.iter() }
             .map(|offer| {
                 text_width(
                     &offer.text,
@@ -81,7 +85,7 @@ impl Settings {
                 )
             })
             .collect();
-        if side_by_side(&widths) {
+        if side_by_side(offers.len(), segmented_width(&theme, &texts), room) {
             let count = offers.len();
             let segments = offers.into_iter().enumerate().map(|(at, offer)| {
                 let face = Face::Segment {
@@ -99,9 +103,7 @@ impl Settings {
                 .children(segments)
                 .into_any_element();
         }
-        let shown = { offers.iter() }
-            .find(|offer| offer.chosen)
-            .map_or_else(|| SharedString::new_static("?"), |offer| offer.text.clone());
+        let shown = shown(&offers);
         let open = self.unfolded.as_ref() == Some(&opener);
         let button = self.opener(opener, shown, open, window, cx);
         let menu = open.then(|| self.menu(offers, window, cx));
@@ -111,6 +113,24 @@ impl Settings {
             .child(button)
             .children(menu)
             .into_any_element()
+    }
+
+    /// How wide the button is that shows `current` and opens a menu.
+    pub(super) fn opener_width(
+        &self,
+        current: &SharedString,
+        theme: &Theme,
+        window: &Window,
+    ) -> Pixels {
+        let typography = theme.typography;
+        let text = text_width(current, typography.family, typography.label_size, window);
+        let mark = text_width(
+            &SharedString::new_static(ICON_OPEN),
+            typography.icon_family,
+            typography.label_medium(),
+            window,
+        );
+        text + theme.spacing.small + mark + chip_padding(theme) * 2.
     }
 
     /// A button that shows `current` and opens a menu or a list, with a
@@ -277,14 +297,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_few_short_answers_stand_side_by_side() {
-        assert!(side_by_side(&[px(40.), px(40.)]));
-        assert!(side_by_side(&[px(50.), px(50.), px(50.)]));
+    fn up_to_three_answers_that_fit_stand_side_by_side() {
+        assert!(side_by_side(2, px(150.), px(200.)));
+        assert!(side_by_side(3, px(200.), px(200.)));
     }
 
     #[test]
-    fn many_or_long_answers_go_in_a_menu() {
-        assert!(!side_by_side(&[px(20.); 4]));
-        assert!(!side_by_side(&[px(90.), px(90.)]));
+    fn more_answers_or_ones_that_do_not_fit_go_in_a_menu() {
+        assert!(!side_by_side(4, px(100.), px(400.)));
+        assert!(!side_by_side(2, px(240.), px(200.)));
     }
 }
