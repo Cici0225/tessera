@@ -25,6 +25,18 @@ pub(super) struct FileVersion {
     pub company: Option<String>,
 }
 
+/// The program `path` names, as the user knows it: its file description,
+/// or else its file name without the extension. It reads the file.
+pub fn program_name(path: &Path) -> String {
+    let stem = path
+        .file_stem()
+        .map(|stem| stem.to_string_lossy().into_owned());
+    FileVersion::of(path)
+        .description
+        .or(stem)
+        .unwrap_or_else(|| path.to_string_lossy().into_owned())
+}
+
 impl FileVersion {
     /// What the file at `path` says, in the first language of its
     /// resource; nothing for a file without one.

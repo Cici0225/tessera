@@ -253,6 +253,7 @@ pub use tray::{Tray, TrayButton, TrayIcon};
 pub use uninstall::{Removal, app_settings, put_on_desktop};
 pub use uri_scheme::UriScheme;
 pub use veil::Veil;
+pub use version_info::program_name;
 pub use video::{DesktopVideo, VideoState};
 pub use video::{Poster, VideoLook, VideoOverlay};
 pub use wallpaper_server::{WallpaperAnswers, WallpaperRequest, WallpaperServer};

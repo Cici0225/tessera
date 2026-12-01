@@ -34,7 +34,7 @@ use windows::core::{Owned, PCWSTR, PWSTR};
 use super::files::wide;
 use super::packaged::app_id_in;
 use super::shortcuts::Shortcut;
-use super::version_info::FileVersion;
+use super::version_info::program_name;
 
 /// Where Windows keeps the record of uses, below the user's and the
 /// machine's root.
@@ -193,18 +193,6 @@ fn program_path(key: &str) -> PathBuf {
 fn package_short_name(family: &str) -> String {
     let name = family.split('_').next().unwrap_or(family);
     name.rsplit('.').next().unwrap_or(name).to_owned()
-}
-
-/// The program `path` names, as the user knows it: its file description,
-/// or else its file name without the extension.
-fn program_name(path: &Path) -> String {
-    let stem = path
-        .file_stem()
-        .map(|stem| stem.to_string_lossy().into_owned());
-    FileVersion::of(path)
-        .description
-        .or(stem)
-        .unwrap_or_else(|| path.to_string_lossy().into_owned())
 }
 
 /// The names of applications found so far.

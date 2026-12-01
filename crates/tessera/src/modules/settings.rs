@@ -30,14 +30,14 @@ use crate::desk::{CardConfig, Corner};
 use crate::extension::registry::Kind as OfferKind;
 use crate::flyout::FlyoutPlace;
 use crate::i18n::Language;
-use crate::icons::AppIcons;
+use crate::icons::{AppIcons, Icon};
 use crate::keys::Shortcuts;
 use crate::module::{Module, WidgetRegistry};
 use crate::modules::marketplace::{Changed, Marketplace};
 use crate::motion::{Interaction, Spring, mix, staggered};
 use crate::options::OptionDecl;
 use crate::panel::Arranging;
-use crate::platform::{AppWindow, ScreenEdge};
+use crate::platform::{AppWindow, ScreenEdge, program_name};
 use crate::popup::Popups;
 use crate::shell::Shell;
 use crate::theme::WALLPAPER_THEME;
@@ -930,6 +930,9 @@ enum Face {
         first: bool,
         last: bool,
     },
+    /// A tinted chip of a program: its icon, where it has one, and its
+    /// name.
+    Program { name: SharedString, image: Icon },
     /// An answer in a menu.
     Item { text: SharedString, chosen: bool },
     /// A place of the grid that chooses a place of the screen.
@@ -1072,14 +1075,37 @@ fn plain(path: &Path) -> String {
     path.to_string_lossy().replace('\\', "/")
 }
 
-/// What a pinned application is called: the file name without its
-/// extension for a path, the name itself otherwise.
-fn pin_title(pin: &str) -> String {
+/// What a pinned application is called: the name `names` has for its
+/// program, else the file name without its extension, for a path; the
+/// name itself otherwise.
+fn pin_title(pin: &str, names: &HashMap<PathBuf, SharedString>) -> SharedString {
     let path = Path::new(pin);
-    match path.file_stem() {
-        Some(stem) if path.is_absolute() => stem.to_string_lossy().into_owned(),
-        _ => pin.to_owned(),
+    match path.is_absolute() {
+        true => program_title(path, names),
+        false => SharedString::new(pin),
     }
+}
+
+/// What the program at `path` is called: the name `names` has for it,
+/// else its file name without the extension.
+fn program_title(path: &Path, names: &HashMap<PathBuf, SharedString>) -> SharedString {
+    let stem = || {
+        path.file_stem()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned()
+    };
+    names.get(path).cloned().unwrap_or_else(|| stem().into())
+}
+
+/// Whether the windows of `program` are those of another program or of
+/// Windows itself, so that it is no application to pin: the shell of
+/// Windows, and the helpers that draw the windows of a program, such as
+/// `steamwebhelper` those of Steam.
+fn serves_another(program: &Path) -> bool {
+    let name = program.file_stem().unwrap_or_default();
+    let name = name.to_string_lossy().to_lowercase();
+    name == "explorer" || name.ends_with("webhelper")
 }
 
 /// The names of the theme files, in order.
@@ -1167,6 +1193,9 @@ pub struct Settings {
     panels: HashSet<String>,
     /// The programs with an open window that are not pinned.
     running: Vec<PathBuf>,
+    /// What the programs pinned or running are called, by their paths,
+    /// read once for each as they are first listed.
+    program_names: HashMap<PathBuf, SharedString>,
     themes: Vec<String>,
     /// The languages there are to choose.
     languages: Vec<Language>,
@@ -1228,6 +1257,7 @@ impl Settings {
             available: Vec::new(),
             panels: HashSet::new(),
             running: Vec::new(),
+            program_names: HashMap::new(),
             themes: Vec::new(),
             languages: Vec::new(),
             lifted: None,
@@ -1270,12 +1300,12 @@ impl Settings {
         popups.sort();
         popups.dedup();
         self.popups = popups;
-        let pins = self
+        let pinned = self
             .config
             .as_ref()
             .and_then(Config::pinned)
             .unwrap_or_default();
-        let pins: Vec<String> = pins.iter().map(|pin| pin.to_lowercase()).collect();
+        let pins: Vec<String> = pinned.iter().map(|pin| pin.to_lowercase()).collect();
         let mut running: Vec<PathBuf> = Vec::new();
         for window in AppWindow::enumerate() {
             let Some(program) = window.executable else {
@@ -1283,9 +1313,17 @@ impl Settings {
             };
             let name = plain(&program).to_lowercase();
             let known = |other: &PathBuf| plain(other).to_lowercase() == name;
-            if !pins.contains(&name) && !running.iter().any(known) {
+            if !pins.contains(&name) && !running.iter().any(known) && !serves_another(&program) {
                 running.push(program);
             }
+        }
+        let pinned = pinned
+            .iter()
+            .map(PathBuf::from)
+            .filter(|pin| pin.is_absolute());
+        for program in pinned.chain(running.iter().cloned()) {
+            let named = self.program_names.entry(program);
+            named.or_insert_with_key(|program| program_name(program).into());
         }
         self.running = running;
     }
@@ -1648,6 +1686,14 @@ impl Settings {
                 first,
                 last,
             } => segment(&theme, text, chosen, first, last, state).h(CHIP_HEIGHT),
+            Face::Program { name, image } => round()
+                .h(CHIP_HEIGHT)
+                .px(chip_padding(&theme))
+                .gap(theme.spacing.tiny + theme.spacing.tiny)
+                .bg(state_layer(&theme, theme.colors.secondary_container, state))
+                .text_color(theme.colors.primary)
+                .children(image.map(|image| img(image).size(CHIP_MARK).flex_none()))
+                .child(name),
             Face::Item { text, chosen } => {
                 let mark = if chosen { ICON_CHOSEN } else { "" };
                 choice_row(&theme, mark, text, None, chosen, state)
@@ -2128,6 +2174,7 @@ impl Settings {
         for (index, pin) in pins.iter().enumerate() {
             let remove = self.control(Control::Unpin(index), Face::Glyph(ICON_REMOVE), window, cx);
             let image = cx.global::<AppIcons>().of_executable(Path::new(pin));
+            let title = pin_title(pin, &self.program_names);
             pinned.push(
                 div()
                     .flex_none()
@@ -2144,16 +2191,16 @@ impl Settings {
                         CHIP_TINT,
                     ))
                     .children(image.map(|image| img(image).size(CHIP_MARK).flex_none()))
-                    .child(pin_title(pin))
+                    .child(title)
                     .child(remove),
             );
         }
         let mut offers = Vec::new();
         for index in 0..self.running.len() {
-            let name = self.running[index].file_stem().unwrap_or_default();
-            let face = Face::Chip {
-                text: name.to_string_lossy().into_owned().into(),
-                selected: true,
+            let program = &self.running[index];
+            let face = Face::Program {
+                name: program_title(program, &self.program_names),
+                image: cx.global::<AppIcons>().of_executable(program),
             };
             offers.push(self.control(Control::Pin(index), face, window, cx));
         }
@@ -2818,10 +2865,29 @@ mod tests {
     }
 
     #[test]
-    fn a_pinned_application_is_called_by_its_file_or_its_name() {
-        assert_eq!(pin_title("C:/Windows/System32/charmap.exe"), "charmap");
-        assert_eq!(pin_title("Command Prompt"), "Command Prompt");
-        assert_eq!(pin_title("notes.v2"), "notes.v2");
+    fn a_pinned_application_is_called_by_its_program_or_its_file_or_its_name() {
+        let named = PathBuf::from("C:/Program Files/WindowsApps/wt.exe");
+        let names = HashMap::from([(named, SharedString::new("Terminal"))]);
+        assert_eq!(
+            pin_title("C:/Program Files/WindowsApps/wt.exe", &names),
+            "Terminal"
+        );
+        assert_eq!(
+            pin_title("C:/Windows/System32/charmap.exe", &names),
+            "charmap"
+        );
+        assert_eq!(pin_title("Command Prompt", &names), "Command Prompt");
+        assert_eq!(pin_title("notes.v2", &names), "notes.v2");
+    }
+
+    #[test]
+    fn the_shell_and_the_helpers_of_other_programs_are_not_offered_to_pin() {
+        assert!(serves_another(Path::new(r"C:\Windows\explorer.exe")));
+        let steam = r"C:\Program Files (x86)\Steam\bin\cef\cef.win7x64\steamwebhelper.exe";
+        assert!(serves_another(Path::new(steam)));
+        assert!(!serves_another(Path::new(
+            r"C:\Windows\System32\SnippingTool.exe"
+        )));
     }
 
     #[test]
