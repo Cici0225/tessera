@@ -841,6 +841,8 @@ short-weekdays = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
 "Add bar" = "Leiste hinzufügen"
 "Remove bar" = "Leiste entfernen"
 "Remove this bar?" = "Diese Leiste entfernen?"
+"Alignment" = "Ausrichtung"
+"Chosen displays" = "Gewählte Bildschirme"
 # Wave 2, workspaces-dynamic.
 "Send window here" = "Fenster hierher senden"
 "No icon" = "Kein Symbol"

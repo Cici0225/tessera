@@ -476,6 +476,15 @@ impl SpanAlign {
             Self::End => "end",
         }
     }
+
+    /// What the settings and the menus call it.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Start => "Start",
+            Self::Center => "Center",
+            Self::End => "End",
+        }
+    }
 }
 
 /// When the background of a surface turns opaque.

@@ -838,9 +838,8 @@ impl Panel {
                     .map_or(1, |(slot, _)| slot)],
             },
         };
-        let edge = self.edge;
         match PopupAnchor::at_point(window, event.position, cx) {
-            Ok(anchor) => BarMenu::open(self.surface, edge, target, anchor, window, cx),
+            Ok(anchor) => BarMenu::open(self.surface, target, anchor, window, cx),
             Err(error) => report!("the menu of the bar has nowhere to open: {error:#}"),
         }
     }

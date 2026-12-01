@@ -7,6 +7,7 @@
 //! The settings that extensions and themes declare are drawn by the
 //! controls of [`controls`].
 
+mod bars;
 mod choose;
 mod controls;
 mod key_list;
@@ -26,7 +27,7 @@ use gpui::{
 };
 
 use crate::config::edit::{CardLength, ConfigFile, DEEDS, LAYOUTS, Place, Slot};
-use crate::config::{Config, Displays, Hiding, SurfaceConfig, WidgetSpec, config_dir, theme_file};
+use crate::config::{Config, Displays, SurfaceConfig, WidgetSpec, config_dir, theme_file};
 use crate::desk::{CardConfig, Corner};
 use crate::extension::registry::Kind as OfferKind;
 use crate::flyout::FlyoutPlace;
@@ -751,8 +752,14 @@ enum Control {
     /// Stands for the widget at this place of a bar, which is dragged.
     Grab(Place),
     Remove(Place),
-    /// Says when a surface hides.
-    SurfaceHide(usize, Hiding),
+    /// Gives the option of this title of the bar at this place this one
+    /// of its answers.
+    BarAnswer(usize, &'static str, usize),
+    /// Asks whether to remove the bar at this place, or stops asking.
+    AskRemoveBar(Option<usize>),
+    RemoveBar(usize),
+    /// Adds a bar for every display at this edge.
+    AddBar(ScreenEdge),
     /// Opens or closes the list of widgets to add to a slot or a card.
     Adding(Holder),
     /// Adds the widget at this place of the list to what is being added to.
@@ -912,8 +919,8 @@ enum Menu {
     Deed(usize),
     /// What that deed is done with.
     Answer(usize),
-    /// When the surface at this place hides.
-    Hiding(usize),
+    /// The option of this title of the bar at this place.
+    Bar(usize, &'static str),
     /// The corner the card of the desktop at this place stands at.
     Corner(usize),
     /// The displays that card is shown on.
@@ -1048,23 +1055,6 @@ impl Render for Lifted {
             .whitespace_nowrap()
             .child(self.title.clone())
     }
-}
-
-/// What a surface is called.
-fn surface_title(surface: &SurfaceConfig, language: Language) -> String {
-    let edge = match surface.edge {
-        ScreenEdge::Top => "Top bar",
-        ScreenEdge::Bottom => "Bottom bar",
-        ScreenEdge::Left => "Left bar",
-        ScreenEdge::Right => "Right bar",
-    };
-    let displays = match surface.displays {
-        Displays::All => "every display",
-        Displays::Primary => "the primary display",
-        Displays::Others => "the other displays",
-        Displays::Chosen(_) => "the chosen displays",
-    };
-    format!("{} \u{b7} {}", language.say(edge), language.say(displays))
 }
 
 /// What tells the arrangements apart: the edges of the bars and how thick
@@ -1253,6 +1243,8 @@ pub struct Settings {
     lifted: Option<Place>,
     /// What has its list of widgets to add open, kept while it closes.
     adding: Option<Holder>,
+    /// The bar whose removal is being asked about.
+    removing_bar: Option<usize>,
     /// 1 while that list is open, 0 while it is closed.
     add_list: Spring,
     /// The popups a key combination can open.
@@ -1313,6 +1305,7 @@ impl Settings {
             languages: Vec::new(),
             lifted: None,
             adding: None,
+            removing_bar: None,
             add_list: Spring::new(motion.spatial_fast, 0.),
             popups: Vec::new(),
             unfolded: None,
@@ -1413,6 +1406,8 @@ impl Settings {
     fn hold(&mut self, mut config: Config, table: Option<toml::Table>) {
         crate::session::adjust(&mut config);
         self.config = Some(config);
+        // The bars may be others now.
+        self.removing_bar = None;
         self.table = table;
     }
 
@@ -1470,6 +1465,7 @@ impl Settings {
             return;
         }
         self.section = section;
+        self.removing_bar = None;
         // One handle scrolls the page of every section, which opens at
         // its top.
         self.declared.scroll.set_offset(gpui::Point::default());
@@ -1632,14 +1628,13 @@ impl Settings {
                     self.change(cx, |file| file.set_card(card, "corner", Some(name.into())));
                 }
             }
-            Control::SurfaceHide(surface, hide) => {
-                let hide = match hide {
-                    Hiding::Never => None,
-                    Hiding::Pointer => Some(true.into()),
-                    Hiding::Overlap => Some("overlap".into()),
-                };
-                self.change(cx, |file| file.set_surface(surface, "hide", hide));
+            Control::BarAnswer(surface, title, at) => self.answer_bar(surface, title, at, cx),
+            Control::AskRemoveBar(asked) => {
+                self.removing_bar = asked;
+                cx.notify();
             }
+            Control::RemoveBar(surface) => self.remove_bar(surface, cx),
+            Control::AddBar(edge) => self.add_bar(edge, cx),
             Control::CardDisplays(card, primary) => {
                 let displays = primary.then(|| "primary".into());
                 self.change(cx, |file| file.set_card(card, "displays", displays));
@@ -1997,55 +1992,6 @@ impl Settings {
             .into_any_element()
     }
 
-    /// A bar as it is laid out: its three slots side by side, the list of
-    /// widgets to add while one of them has it open, and when it hides.
-    fn surface(
-        &mut self,
-        index: usize,
-        surface: &SurfaceConfig,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let theme = *cx.global::<Theme>();
-        let language = Language::of(cx);
-        // A drag that ended anywhere is over.
-        if self.lifted.is_some() && !cx.has_active_drag() {
-            self.lifted = None;
-        }
-        let mut zones = Vec::new();
-        let mut offers = None;
-        for slot in Slot::ALL {
-            zones.push(self.zone(index, slot, held(surface, slot), window, cx));
-            let list = self.offers(Holder::Slot(index, slot), window, cx);
-            offers = offers.or(list);
-        }
-        let hidings = [
-            ("Always shown", Hiding::Never),
-            ("Hides by itself", Hiding::Pointer),
-            ("Hides under windows", Hiding::Overlap),
-        ]
-        .map(|(label, hide)| Offer {
-            text: language.say(label).into(),
-            control: Control::SurfaceHide(index, hide),
-            chosen: surface.hide == hide,
-        });
-        let title = language.say("Hiding");
-        let room = self.room_beside(title, Across::Page, &theme, window);
-        let menu = Control::Menu(Menu::Hiding(index));
-        let hiding = self.one_of(menu, hidings.into(), room, window, cx);
-        card(&theme, surface_title(surface, language))
-            .child(
-                div()
-                    .flex()
-                    .items_start()
-                    .gap(theme.spacing.small)
-                    .children(zones),
-            )
-            .children(offers)
-            .child(line(&theme, title, hiding))
-            .into_any_element()
-    }
-
     /// Moves the dragged widget to stand before what is at `to`, or last
     /// in that slot.
     fn land(&mut self, carried: &Carried, to: Place, cx: &mut Context<Self>) {
@@ -2338,22 +2284,6 @@ impl Settings {
                     language.say("Theme files are looked for in the themes directory of the configuration directory."),
                 )
             }))
-            .into_any_element()
-    }
-
-    /// The way to arrange the widgets on the bars themselves.
-    fn arranging(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let theme = *cx.global::<Theme>();
-        let language = Language::of(cx);
-        let face = Face::Chip {
-            text: language.say("Arrange on the bars").into(),
-            selected: true,
-        };
-        let start = self.control(Control::Arrange, face, window, cx);
-        let remark = "Drag a widget to another place of its bar, or off the bar to take it out; the plus adds one.";
-        card(&theme, language.say("By hand"))
-            .child(wrap(&theme).child(start))
-            .child(note(&theme, language.say(remark)))
             .into_any_element()
     }
 
@@ -2721,12 +2651,7 @@ impl Settings {
                 shared.extend(self.links_card(window, cx));
             }
             Section::Startup => wide.push(self.startup(&theme, cx)),
-            Section::Bars => {
-                wide.push(self.arranging(window, cx));
-                for (index, surface) in config.surfaces.iter().enumerate() {
-                    wide.push(self.surface(index, surface, window, cx));
-                }
-            }
+            Section::Bars => wide.extend(self.bar_cards(config, window, cx)),
             Section::Desktop => {
                 wide.push(self.desk(window, cx));
                 for (index, card) in config.cards.iter().enumerate() {
