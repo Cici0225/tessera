@@ -242,17 +242,18 @@ enum Travel {
 }
 
 impl FlyoutPlace {
-    /// Every place, in the order a choice offers them.
+    /// Every place, as they lie on the screen read row by row: three rows
+    /// of three, as the settings lay them out to choose one.
     pub const ALL: [Self; 9] = [
-        Self::Bottom,
-        Self::Top,
         Self::TopLeft,
+        Self::Top,
         Self::TopRight,
-        Self::BottomLeft,
-        Self::BottomRight,
         Self::Left,
-        Self::Right,
         Self::Center,
+        Self::Right,
+        Self::BottomLeft,
+        Self::Bottom,
+        Self::BottomRight,
     ];
 
     /// What the settings call it, in English.
@@ -1569,6 +1570,28 @@ mod tests {
             let text = format!("place = \"{}\"", place.name());
             let read: Written = toml::from_str(&text).unwrap();
             assert_eq!(read.place, place);
+        }
+    }
+
+    #[test]
+    fn the_places_are_read_row_by_row_as_they_lie_on_the_screen() {
+        for (at, place) in FlyoutPlace::ALL.into_iter().enumerate() {
+            let name = place.name();
+            let row = if name.starts_with("top") {
+                0
+            } else if name.starts_with("bottom") {
+                2
+            } else {
+                1
+            };
+            let column = if name.ends_with("left") {
+                0
+            } else if name.ends_with("right") {
+                2
+            } else {
+                1
+            };
+            assert_eq!((at / 3, at % 3), (row, column), "{name}");
         }
     }
 

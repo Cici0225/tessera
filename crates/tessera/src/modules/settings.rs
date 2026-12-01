@@ -7,6 +7,7 @@
 //! The settings that extensions and themes declare are drawn by the
 //! controls of [`controls`].
 
+mod choose;
 mod controls;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -15,8 +16,9 @@ use std::path::{Path, PathBuf};
 
 use gpui::{
     AnyElement, AnyView, AppContext, Context, CursorStyle, Div, FocusHandle, FontWeight,
-    InteractiveElement, IntoElement, ParentElement, Pixels, Render, SharedString, Stateful,
-    StatefulInteractiveElement, Styled, Subscription, Window, div, img, px, transparent_black,
+    InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Pixels, Render, SharedString,
+    Stateful, StatefulInteractiveElement, Styled, Subscription, Window, div, img, px,
+    transparent_black,
 };
 
 use crate::config::edit::{CardLength, ConfigFile, DEEDS, LAYOUTS, Place, Slot};
@@ -38,7 +40,8 @@ use crate::theme::WALLPAPER_THEME;
 use crate::theme::{ACCENT_THEME, Theme};
 use crate::tiling::TileLayout;
 use crate::ui::focus::{self, KeyboardStop, Stops};
-use crate::ui::{icon, state_layer, switch, text_width};
+use crate::ui::{choice_row, icon, segment, state_layer, switch, text_width};
+use choose::Offer;
 use controls::{DeclaredState, Deed, Owner, RowKey};
 
 /// The directory of the configuration directory that holds theme files.
@@ -87,6 +90,8 @@ const ICON_LESS: &str = "\u{e738}";
 const ICON_MORE: &str = "\u{e710}";
 const ICON_QUIT: &str = "\u{e7e8}";
 const ICON_RESTART: &str = "\u{e72c}";
+/// The mark of the answer chosen in a menu.
+const ICON_CHOSEN: &str = "\u{e73e}";
 
 /// The widget that offers what the registries hold, and its option that
 /// says what of it.
@@ -214,8 +219,11 @@ impl Answer {
 /// How a setting is chosen.
 #[derive(Clone, Copy)]
 enum Kind {
-    /// One of a few answers, each with what its chip says.
+    /// One of a few answers, each with what it says.
     Choice(&'static [(&'static str, Answer)]),
+    /// One of nine places of the screen, read row by row, each with its
+    /// name: chosen on a grid of three by three.
+    Grid(&'static [(&'static str, Answer); 9]),
     /// A number from `min` to `max` that buttons change by `step`. One
     /// step under `min` the key leaves the file, which `unset` describes;
     /// a step up from there gives `start`.
@@ -231,6 +239,16 @@ enum Kind {
 }
 
 impl Kind {
+    /// The answers one of which is chosen, each with what it says; none
+    /// for a number or a switch.
+    fn answers(self) -> &'static [(&'static str, Answer)] {
+        match self {
+            Self::Choice(answers) => answers,
+            Self::Grid(answers) => answers,
+            Self::Count { .. } | Self::Switch { .. } => &[],
+        }
+    }
+
     /// Whether a switch between `on` and `off` is on in a file that holds
     /// `current`.
     fn is_on(on: Answer, off: Answer, current: Option<&toml::Value>) -> bool {
@@ -297,15 +315,15 @@ const TILING: Shown = Shown::While(|config| config.tiling.enabled);
 
 const STYLES: Kind = Kind::Choice(&[("Wave", Answer::Unset), ("Text", Answer::Text("text"))]);
 
-/// Where a flyout may hang, each with what its chip says; the first is
-/// the place without the key.
+/// Where a flyout may hang, as the places lie on the screen, each with
+/// its name; the place a flyout hangs at by default is without the key.
 const FLYOUT_PLACES: [(&str, Answer); FlyoutPlace::ALL.len()] = {
     let mut places = [("", Answer::Unset); FlyoutPlace::ALL.len()];
     let mut at = 0;
     while at < places.len() {
         let place = FlyoutPlace::ALL[at];
-        let answer = match at {
-            0 => Answer::Unset,
+        let answer = match place {
+            FlyoutPlace::Bottom => Answer::Unset,
             _ => Answer::Text(place.name()),
         };
         places[at] = (place.title(), answer);
@@ -390,7 +408,7 @@ const SETTINGS: &[Setting] = &[
         title: "Where flyouts appear",
         target: Target::Table("flyout", "place"),
         shown: Shown::While(|config| config.flyout.shows_any()),
-        kind: Kind::Choice(&FLYOUT_PLACES),
+        kind: Kind::Grid(&FLYOUT_PLACES),
     },
     Setting {
         section: Section::General,
@@ -704,6 +722,8 @@ enum Control {
     Language(Language),
     /// Gives the setting at this place this one of its answers.
     Set(usize, usize),
+    /// Opens or closes a menu of answers.
+    Menu(Menu),
     /// Takes the number of the setting at this place a step up, or down.
     Step(usize, bool),
     /// Switches the setting at this place.
@@ -882,20 +902,25 @@ fn answer_title(answer: &str, language: Language) -> SharedString {
 }
 
 /// A line of a card: what is chosen, and the chooser.
-fn line(theme: &Theme, title: &'static str, chooser: AnyElement) -> gpui::Div {
+fn line(theme: &Theme, title: &'static str, chooser: impl IntoElement) -> gpui::Div {
+    let label = div()
+        .text_color(theme.colors.on_surface_variant)
+        .child(title);
+    line_of(theme, label, chooser)
+}
+
+/// A line of a card with `label` made by the caller. The label and the
+/// chooser each stand in a box as high as a chip, so that a label stays
+/// beside the first row of a chooser that takes more.
+fn line_of(theme: &Theme, label: gpui::Div, chooser: impl IntoElement) -> gpui::Div {
+    let first_row = || div().min_h(CHIP_HEIGHT).flex().items_center();
     div()
-        .min_h(CHIP_HEIGHT)
         .flex()
-        .items_center()
+        .items_start()
         .justify_between()
         .gap(theme.spacing.small)
-        .child(
-            div()
-                .flex_none()
-                .text_color(theme.colors.on_surface_variant)
-                .child(title),
-        )
-        .child(chooser)
+        .child(first_row().flex_1().min_w_0().child(label))
+        .child(first_row().flex_none().child(chooser))
 }
 
 /// What widgets are added to.
@@ -907,12 +932,34 @@ enum Holder {
     Card(usize),
 }
 
+/// What a menu of answers is of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Menu {
+    /// The setting at this place.
+    Setting(usize),
+    /// The deed of the key combination at this place.
+    Deed(usize),
+    /// What that deed is done with.
+    Answer(usize),
+}
+
 /// How a control looks.
 enum Face {
     /// A small round button with a character of the icon font.
     Glyph(&'static str),
     /// A chip with a text, tinted while `selected`.
     Chip { text: SharedString, selected: bool },
+    /// An answer of a segmented button, `first` or `last` of its row.
+    Segment {
+        text: SharedString,
+        chosen: bool,
+        first: bool,
+        last: bool,
+    },
+    /// An answer in a menu.
+    Item { text: SharedString, chosen: bool },
+    /// A place of the grid that chooses a place of the screen.
+    Cell { chosen: bool },
 }
 
 /// What the widgets of Tessera are called, by the names a layout has for
@@ -1140,6 +1187,8 @@ pub struct Settings {
     picking: Option<usize>,
     /// 1 while that list is open, 0 while it is closed.
     key_list: Spring,
+    /// The control whose menu, or list of fonts, is open.
+    unfolded: Option<Control>,
     interactions: HashMap<Control, Interaction>,
     /// What has the keyboard when no control has it, so that Tab reaches
     /// the controls: when the settings are first shown in a window where
@@ -1188,6 +1237,7 @@ impl Settings {
             popups: Vec::new(),
             picking: None,
             key_list: Spring::new(motion.spatial_fast, 0.),
+            unfolded: None,
             interactions: HashMap::new(),
             focus: cx.focus_handle(),
             _focus_lost: None,
@@ -1341,6 +1391,11 @@ impl Settings {
     }
 
     fn act(&mut self, control: &Control, cx: &mut Context<Self>) {
+        // An answer taken from a menu closes it; its opener closes it too,
+        // below.
+        if self.unfolded.as_ref().is_some_and(|open| open != control) {
+            self.unfolded = None;
+        }
         if self.act_declared(control, cx) {
             return;
         }
@@ -1371,12 +1426,11 @@ impl Settings {
                 let Some(setting) = SETTINGS.get(index) else {
                     return;
                 };
-                if let Kind::Choice(answers) = setting.kind
-                    && let Some(&(_, answer)) = answers.get(choice)
-                {
+                if let Some(&(_, answer)) = setting.kind.answers().get(choice) {
                     self.put(setting.target, answer, cx);
                 }
             }
+            Control::Menu(_) => self.unfold(control, cx),
             Control::Step(index, up) => {
                 let Some(setting) = SETTINGS.get(index) else {
                     return;
@@ -1593,15 +1647,16 @@ impl Settings {
             .entry(control.clone())
             .or_insert_with(|| Interaction::new(&theme.motion))
             .state(window);
-        let button = div()
-            .id(SharedString::from(format!("{control:?}")))
-            .flex_none()
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(theme.shape.full);
+        let round = || {
+            div()
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(theme.shape.full)
+        };
         let button = match face {
-            Face::Glyph(glyph) => button
+            Face::Glyph(glyph) => round()
                 .size(SMALL_BUTTON)
                 .bg(state_layer(&theme, theme.colors.surface_container, state))
                 .text_color(theme.colors.on_surface_variant)
@@ -1612,15 +1667,31 @@ impl Settings {
                 } else {
                     (theme.colors.surface_container, theme.colors.on_surface)
                 };
-                button
+                round()
                     .h(CHIP_HEIGHT)
                     .px(theme.spacing.small + theme.spacing.tiny)
                     .bg(state_layer(&theme, base, state))
                     .text_color(color)
                     .child(text)
             }
+            Face::Segment {
+                text,
+                chosen,
+                first,
+                last,
+            } => segment(&theme, text, chosen, first, last, state).h(CHIP_HEIGHT),
+            Face::Item { text, chosen } => {
+                let mark = if chosen { ICON_CHOSEN } else { "" };
+                choice_row(&theme, mark, text, None, chosen, state)
+            }
+            Face::Cell { chosen } => choose::cell(&theme, chosen).bg(state_layer(
+                &theme,
+                theme.colors.surface_container_highest,
+                state,
+            )),
         };
         let action = control.clone();
+        let button = button.id(SharedString::from(format!("{control:?}")));
         let button = { button.keyboard_stop(&self.stops.of(control.clone(), cx), window, cx) }
             .on_click(cx.listener(move |this, _, _, cx| this.act(&action, cx)));
         Interaction::track(button, cx, move |this: &mut Self| {
@@ -2198,7 +2269,7 @@ impl Settings {
             held.push(self.control(Control::KeyHeld(index, which), face, window, cx));
         }
         let held = wrap(&theme).justify_end().children(held);
-        section = section.child(line(&theme, language.say("Held"), held.into_any_element()));
+        section = section.child(line(&theme, language.say("Held"), held));
 
         let now = press.as_ref().map(|press| press.key.as_str());
         let face = Face::Chip {
@@ -2212,42 +2283,46 @@ impl Settings {
 
         let deed = deed_of(key);
         let kind = deed.as_ref().map(|(kind, _)| *kind);
-        let mut kinds = Vec::new();
-        for (at, title) in DEED_TITLES.into_iter().enumerate() {
-            // A program and an action are shown where the file has one and
-            // not offered.
-            if (at == DEED_RUN || at == DEED_ACTION) && kind != Some(at) {
-                continue;
-            }
-            let face = Face::Chip {
+        // A program and an action are shown where the file has one and not
+        // offered.
+        let offers = { DEED_TITLES.into_iter().enumerate() }
+            .filter(|&(at, _)| (at != DEED_RUN && at != DEED_ACTION) || kind == Some(at))
+            .map(|(at, title)| Offer {
                 text: language.say(title).into(),
-                selected: kind == Some(at),
-            };
-            kinds.push(self.control(Control::KeyDeed(index, at), face, window, cx));
-        }
-        let kinds = wrap(&theme).justify_end().children(kinds);
-        section = section.child(line(&theme, language.say("Does"), kinds.into_any_element()));
-
-        if let Some((kind, value)) = deed {
-            if kind == DEED_RUN || kind == DEED_ACTION {
-                let by_hand = match kind {
-                    DEED_RUN => "The program is written in the file by hand.",
-                    _ => "The action is written in the file by hand.",
-                };
-                section = section
-                    .child(div().child(SharedString::new(value)))
-                    .child(note(&theme, language.say(by_hand)));
-            } else {
-                let mut answers = Vec::new();
-                for (at, answer) in self.answers(kind).into_iter().enumerate() {
-                    let face = Face::Chip {
+                control: Control::KeyDeed(index, at),
+                chosen: kind == Some(at),
+            })
+            .collect();
+        let deeds = self.one_of(Control::Menu(Menu::Deed(index)), offers, window, cx);
+        let by_hand = deed
+            .as_ref()
+            .filter(|(kind, _)| *kind == DEED_RUN || *kind == DEED_ACTION);
+        // What the deed is done with stands beside it.
+        let with = deed
+            .as_ref()
+            .filter(|_| by_hand.is_none())
+            .map(|(kind, value)| {
+                let offers = { self.answers(*kind).into_iter().enumerate() }
+                    .map(|(at, answer)| Offer {
                         text: answer_title(&answer, language),
-                        selected: answer == value,
-                    };
-                    answers.push(self.control(Control::KeyValue(index, at), face, window, cx));
-                }
-                section = section.child(wrap(&theme).justify_end().children(answers));
-            }
+                        control: Control::KeyValue(index, at),
+                        chosen: answer == *value,
+                    })
+                    .collect();
+                self.one_of(Control::Menu(Menu::Answer(index)), offers, window, cx)
+            });
+        let does = { div().flex().items_center().gap(theme.spacing.tiny) }
+            .child(deeds)
+            .children(with);
+        section = section.child(line(&theme, language.say("Does"), does));
+        if let Some((kind, value)) = by_hand {
+            let by_hand = match *kind {
+                DEED_RUN => "The program is written in the file by hand.",
+                _ => "The action is written in the file by hand.",
+            };
+            section = section
+                .child(div().child(SharedString::new(value.clone())))
+                .child(note(&theme, language.say(by_hand)));
         }
 
         let face = Face::Chip {
@@ -2414,21 +2489,19 @@ impl Settings {
         let language = Language::of(cx);
         let setting = &SETTINGS[index];
         let current = self.current(setting.target).cloned();
+        let offers = { setting.kind.answers().iter().enumerate() }
+            .map(|(choice, &(label, answer))| Offer {
+                text: language.say(label).into(),
+                control: Control::Set(index, choice),
+                chosen: answer.is(current.as_ref()),
+            })
+            .collect();
         match setting.kind {
-            Kind::Choice(answers) => {
-                let mut chips = Vec::new();
-                for (choice, &(label, answer)) in answers.iter().enumerate() {
-                    let face = Face::Chip {
-                        text: language.say(label).into(),
-                        selected: answer.is(current.as_ref()),
-                    };
-                    chips.push(self.control(Control::Set(index, choice), face, window, cx));
-                }
-                wrap(&theme)
-                    .justify_end()
-                    .children(chips)
-                    .into_any_element()
+            Kind::Choice(_) => {
+                let menu = Control::Menu(Menu::Setting(index));
+                self.one_of(menu, offers, window, cx)
             }
+            Kind::Grid(_) => self.place_grid(offers, window, cx),
             Kind::Count {
                 min, max, unset, ..
             } => {
@@ -2523,29 +2596,16 @@ impl Settings {
                 None
             } else {
                 let chooser = self.chooser(index, window, cx);
-                Some(
-                    div()
-                        .min_h(CHIP_HEIGHT)
-                        .flex()
-                        .items_center()
-                        .justify_between()
-                        .gap(theme.spacing.small)
-                        .child(
-                            div()
-                                .flex_none()
-                                .text_color(theme.colors.on_surface_variant)
-                                .child(language.say(setting.title)),
-                        )
-                        .child(chooser),
-                )
+                Some(line(&theme, language.say(setting.title), chooser))
             };
             let Some((_, weight, card)) = cards.pop() else {
                 continue;
             };
             // A hidden setting weighs as a shown one, so that switching what
             // it depends on leaves the cards in their columns.
-            let wide = matches!(setting.kind, Kind::Choice(answers) if answers.len() > 3);
-            let weight = weight + usize::from(line.is_some() || hidden) + usize::from(wide);
+            let tall = matches!(setting.kind, Kind::Grid(_));
+            let weight =
+                weight + usize::from(line.is_some() || hidden) + GRID_LINES * usize::from(tall);
             cards.push((setting.card, weight, card.children(line)));
         }
         let cards = cards.into_iter();
@@ -2750,6 +2810,9 @@ impl Settings {
 /// is taken to need.
 const STARTUP_LINES: usize = 12;
 
+/// How many lines more than one a grid of places takes.
+const GRID_LINES: usize = 2;
+
 /// How wide the value of a stepper is: as wide as the widest of `shows`,
 /// what it can show, and no narrower than `least`, so that its buttons
 /// stay where they are as it counts.
@@ -2865,8 +2928,11 @@ impl Render for Settings {
         }
         div()
             .track_focus(&self.focus)
-            .on_key_down(cx.listener(|this, event, window, cx| {
-                if focus::tab(event, Some(&this.declared.scroll), window, cx) {
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                if event.keystroke.key == "escape" && this.unfolded.take().is_some() {
+                    cx.stop_propagation();
+                    cx.notify();
+                } else if focus::tab(event, Some(&this.declared.scroll), window, cx) {
                     cx.stop_propagation();
                 }
             }))

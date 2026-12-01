@@ -21,7 +21,7 @@ use gpui::{
 
 use super::{
     CHIP_HEIGHT, CHIP_MARK, CHIP_TINT, Control, Face, ICON_LESS, ICON_MORE, ICON_REMOVE, LIFTED,
-    Lifted, SMALL_BUTTON, Section, Settings, Stack, card, note, stepper_room, wrap,
+    Lifted, Offer, SMALL_BUTTON, Section, Settings, Stack, card, line_of, note, stepper_room, wrap,
 };
 use crate::config::Config;
 use crate::config::edit::ConfigFile;
@@ -30,7 +30,7 @@ use crate::field::TextField;
 use crate::i18n::Language;
 use crate::icon_packs;
 use crate::motion::{Spring, SpringSpec, mix};
-use crate::options::{Kind, OptionDecl, OptionSet, PathPick, SEGMENTS, is_color, text_of};
+use crate::options::{Kind, OptionDecl, OptionSet, PathPick, is_color, text_of};
 use crate::platform::font_families;
 use crate::popup::Popups;
 use crate::shell::Shell;
@@ -69,7 +69,6 @@ const FONT_ROW_HEIGHT: f32 = 32.;
 const ICON_RESET: &str = "\u{e7a7}";
 const ICON_UP: &str = "\u{e70e}";
 const ICON_DOWN: &str = "\u{e70d}";
-const ICON_OPEN: &str = "\u{e70d}";
 const ICON_DRAG: &str = "\u{e76f}";
 const ICON_FOLDER: &str = "\u{e8b7}";
 
@@ -193,8 +192,6 @@ pub(super) struct DeclaredState {
     /// The controls that keep something, each with the declaration it was
     /// made for.
     held: HashMap<RowKey, (OptionDecl, Held)>,
-    /// The setting whose list of choices or fonts is open.
-    opened: Option<RowKey>,
     /// The card that was asked for, lit while the light fades.
     lit: Option<(String, Spring)>,
     /// The card to bring into sight once it is drawn.
@@ -208,7 +205,6 @@ impl DeclaredState {
         Self {
             read: Declared::default(),
             held: HashMap::new(),
-            opened: None,
             lit: None,
             seek: None,
             scroll: ScrollHandle::new(),
@@ -541,20 +537,10 @@ impl Settings {
                         .filter(|choice| !choice.is_unset())
                         .map(|choice| choice.value.clone()),
                 };
-                if decl.kind == Kind::Choice {
-                    self.declared.opened = None;
-                }
                 self.write_declared(row, value, cx);
             }
-            Deed::Unset => {
-                self.declared.opened = None;
-                self.write_declared(row, None, cx);
-            }
-            Deed::Open => {
-                let open = self.declared.opened.as_ref() == Some(row);
-                self.declared.opened = (!open).then(|| row.clone());
-                cx.notify();
-            }
+            Deed::Unset => self.write_declared(row, None, cx),
+            Deed::Open => self.unfold(&Control::Declared(row.clone(), Deed::Open), cx),
             Deed::Step(up) => {
                 let now = shown.as_ref().and_then(OptionDecl::number);
                 let next = decl
@@ -991,28 +977,11 @@ impl Settings {
             let reset = Control::Declared(row.clone(), Deed::Unset);
             self.control(reset, Face::Glyph(ICON_RESET), window, cx)
         });
-        let line = div()
-            .min_h(CHIP_HEIGHT)
-            .flex()
-            .items_center()
-            .justify_between()
-            .gap(theme.spacing.small)
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .text_color(theme.colors.on_surface)
-                    .child(decl.label.text(language)),
-            )
-            .child(
-                div()
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .gap(theme.spacing.tiny)
-                    .children(reset)
-                    .children(inline),
-            );
+        let label = { div().text_color(theme.colors.on_surface) }.child(decl.label.text(language));
+        let chooser = { div().flex().items_center().gap(theme.spacing.tiny) }
+            .children(reset)
+            .children(inline);
+        let line = line_of(&theme, label, chooser);
         let small = theme.typography.label_medium();
         let description = { decl.description.as_ref() }
             .map(|description| note(&theme, description.text(language)).text_size(small));
@@ -1059,23 +1028,15 @@ impl Settings {
                     (language.say("On").to_owned(), now == Some(true)),
                     (language.say("Off").to_owned(), now == Some(false)),
                 ];
-                let mut chips = Vec::new();
-                for (index, (text, selected)) in answers.into_iter().enumerate() {
-                    let face = Face::Chip {
+                let offers = { answers.into_iter().enumerate() }
+                    .map(|(index, (text, chosen))| Offer {
                         text: text.into(),
-                        selected,
-                    };
-                    chips.push(self.control(deed(Deed::Choose(index)), face, window, cx));
-                }
-                (
-                    Some(
-                        wrap(&theme)
-                            .justify_end()
-                            .children(chips)
-                            .into_any_element(),
-                    ),
-                    None,
-                )
+                        control: deed(Deed::Choose(index)),
+                        chosen,
+                    })
+                    .collect();
+                let chooser = self.one_of(deed(Deed::Open), offers, window, cx);
+                (Some(chooser), None)
             }
             Kind::Toggle => {
                 let on = resolved.and_then(toml::Value::as_bool).unwrap_or(false);
@@ -1124,37 +1085,19 @@ impl Settings {
                     answers[index].1 = true;
                 }
                 let count = answers.len();
-                let mut chips = Vec::new();
-                for (index, (text, selected)) in answers.iter().cloned().enumerate() {
-                    let deed = if extra && index + 1 == count {
-                        deed(Deed::Unset)
-                    } else {
-                        deed(Deed::Choose(index))
-                    };
-                    let face = Face::Chip {
+                let offers = { answers.into_iter().enumerate() }
+                    .map(|(index, (text, chosen))| Offer {
                         text: text.into(),
-                        selected,
-                    };
-                    chips.push(self.control(deed, face, window, cx));
-                }
-                if count <= SEGMENTS {
-                    return (
-                        Some(
-                            wrap(&theme)
-                                .justify_end()
-                                .children(chips)
-                                .into_any_element(),
-                        ),
-                        None,
-                    );
-                }
-                let current = { answers.iter() }
-                    .find(|(_, selected)| *selected)
-                    .map_or_else(|| "?".to_owned(), |(text, _)| text.clone());
-                let open = self.declared.opened.as_ref() == Some(row);
-                let opener = self.opener(deed(Deed::Open), current, open, window, cx);
-                let list = open.then(|| wrap(&theme).children(chips).into_any_element());
-                (Some(opener), list)
+                        control: if extra && index + 1 == count {
+                            deed(Deed::Unset)
+                        } else {
+                            deed(Deed::Choose(index))
+                        },
+                        chosen,
+                    })
+                    .collect();
+                let chooser = self.one_of(deed(Deed::Open), offers, window, cx);
+                (Some(chooser), None)
             }
             Kind::Number => {
                 // A unit stands beside the field, not in it.
@@ -1269,9 +1212,10 @@ impl Settings {
             }
             Kind::Font => {
                 let current = resolved.and_then(toml::Value::as_str).map(str::to_owned);
-                let open = self.declared.opened.as_ref() == Some(row);
+                let opener = deed(Deed::Open);
+                let open = self.unfolded.as_ref() == Some(&opener);
                 let shown = current.clone().unwrap_or_else(unset_label);
-                let opener = self.opener(deed(Deed::Open), shown, open, window, cx);
+                let opener = self.opener(opener, shown.into(), open, window, cx);
                 let default = (decl.optional && written.is_some()).then(|| {
                     let face = Face::Chip {
                         text: unset_label().into(),
@@ -1332,28 +1276,6 @@ impl Settings {
         let field = field.clone();
         field.update(cx, |field, cx| field.show(&text, cx));
         field.into_any_element()
-    }
-
-    /// A chip that shows `current` and opens a list, with a mark that
-    /// turns while it is open.
-    fn opener(
-        &mut self,
-        control: Control,
-        current: String,
-        open: bool,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let theme = *cx.global::<Theme>();
-        let face = Face::Chip {
-            text: format!("{current}  ").into(),
-            selected: open,
-        };
-        let mark = icon(&theme, if open { ICON_UP } else { ICON_OPEN })
-            .text_size(theme.typography.label_medium());
-        self.button(control, face, window, cx)
-            .child(mark)
-            .into_any_element()
     }
 
     /// A round button in `color`.

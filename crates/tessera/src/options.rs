@@ -19,10 +19,6 @@ use crate::i18n::Language;
 /// The choice value that stands for no value: the key leaves the file.
 pub const UNSET: &str = "unset";
 
-/// How many choices are shown side by side as buttons; more are offered
-/// in a list that opens.
-pub const SEGMENTS: usize = 4;
-
 /// What is shown for a setting: one text, or a text per language by its
 /// code (`en`, `ru`, `de` and so on), English being the one used where
 /// the language in use has none.
