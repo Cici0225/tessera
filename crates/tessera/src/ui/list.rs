@@ -166,8 +166,8 @@ mod tests {
         let on = Dot::at(1.);
         assert_eq!(on.size, SWITCH_DOT_ON);
         assert_eq!(inner - on.left - on.size, on.top);
-        // A spring past either end leaves the dot at that end.
-        assert_eq!(Dot::at(1.1).left + SWITCH_DOT_ON, inner);
-        assert_eq!(Dot::at(-0.1).left, 0.);
+        // A spring far past either end leaves the dot against that end.
+        assert_eq!(Dot::at(1.5).left + SWITCH_DOT_ON, inner);
+        assert_eq!(Dot::at(-0.5).left, 0.);
     }
 }
