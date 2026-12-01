@@ -266,12 +266,20 @@ short-weekdays = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Нд"]
 
 # Settings: the key combinations.
 "Keys" = "Клавіші"
-"Key combinations Tessera answers wherever they are pressed. One that Windows or another program holds does nothing and is reported as a problem." = "Сполучення клавіш, на які Tessera реагує будь-де. Сполучення, зайняте Windows або іншою програмою, не спрацьовує й відображається як проблема."
+"Key combinations Tessera answers wherever they are pressed." = "Сполучення клавіш, на які Tessera відповідає, де б їх не натиснули."
 "No key combination is set." = "Сполучень клавіш не задано."
+"Combination" = "Сполучення"
+"Press the keys…" = "Натисніть клавіші…"
+"Hold Ctrl, Alt or Win, then press a key." = "Утримуйте Ctrl, Alt або Win і натисніть клавішу."
+"Opens" = "Відкриває"
+"Side" = "Сторона"
+"Order" = "Порядок"
+"Number" = "Номер"
+"These are not keys Tessera can hold." = "Tessera не може зайняти такі клавіші."
+"The file asks it for what Tessera does not know." = "У файлі вказано те, чого Tessera не знає."
+"A combination above presses the same keys." = "Таке саме сполучення вже є вище."
+"Windows, another program or the workspaces hold these keys." = "Ці клавіші зайняті Windows, іншою програмою або робочими столами."
 "Add a key" = "Додати сполучення клавіш"
-"Remove the key" = "Видалити сполучення клавіш"
-"Held" = "Утримувані"
-"Key" = "Клавіша"
 "Does" = "Дія"
 "Popup" = "Спливне вікно"
 "Focus" = "Фокус"
@@ -283,7 +291,6 @@ short-weekdays = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Нд"]
 "Right" = "Праворуч"
 "Up" = "Угору"
 "Down" = "Униз"
-"The program is written in the file by hand." = "Програму вписують у файл вручну."
 "Empty" = "Порожньо"
 "Tessera keeps no workspaces of its own" = "Власних робочих столів Tessera не веде"
 "Updating" = "Оновлення"
@@ -320,7 +327,6 @@ short-weekdays = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Нд"]
 
 # Settings: keys that name an action.
 "Action" = "Дія"
-"The action is written in the file by hand." = "Дію записують у файл вручну."
 
 # Tessera as the shell of the session (shell-host).
 "Shell of the session" = "Оболонка сеансу"

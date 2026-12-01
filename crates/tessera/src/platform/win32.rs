@@ -259,7 +259,7 @@ pub use wheel_lines::wheel_lines;
 pub use wic::decode_with_wic;
 pub use wifi::{Wifi, WifiNetwork, WifiReach, WifiSecurity, password_fits};
 pub use windows_key::DesktopClose;
-pub use windows_key::{ChoiceKey, TakenKeys, WindowsKey};
+pub use windows_key::{ChoiceKey, KeyRecording, Recorded, TakenKeys, WindowsKey};
 pub use winlogon::{
     ExplorerShell, NextShell, SHELL_FLAG, ShellRegistration, attach_console, is_safe_mode,
     own_program_name, recovery_keys_held,

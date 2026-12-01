@@ -141,26 +141,45 @@ impl Hotkey {
     /// `plus`, `minus` and `backquote`.
     pub fn parse(id: u32, text: &str) -> Option<Self> {
         let (held, key) = text.rsplit_once('+')?;
-        let key = key.trim().to_ascii_lowercase();
-        let named = NAMED_KEYS.iter().find(|(name, _)| *name == key);
-        let key = match named {
-            Some(&(_, code)) => code,
-            None => match key.as_bytes() {
-                [key] if key.is_ascii_alphanumeric() => key.to_ascii_uppercase(),
-                [b'f', b'1'..=b'9', ..] => match key[1..].parse::<u8>() {
-                    Ok(number @ 1..=24) => 0x6f + number,
-                    _ => return None,
-                },
-                _ => return None,
-            },
-        };
         Some(Self {
             id,
             modifiers: Modifiers::parse(held)?,
-            key,
+            key: key_code(&key.trim().to_ascii_lowercase())?,
         })
     }
 }
+
+/// The virtual-key code of the key a combination names in lower case.
+fn key_code(name: &str) -> Option<u8> {
+    if let Some(&(_, code)) = NAMED_KEYS.iter().find(|(named, _)| *named == name) {
+        return Some(code);
+    }
+    match name.as_bytes() {
+        [key] if key.is_ascii_alphanumeric() => Some(key.to_ascii_uppercase()),
+        [b'f', b'1'..=b'9', ..] => match name[1..].parse::<u8>() {
+            Ok(number @ 1..=24) => Some(F1 - 1 + number),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// The name a combination gives the key of the virtual-key code `code`,
+/// as [`Hotkey::parse`] takes it; `None` for a key it cannot name.
+pub(super) fn key_name(code: u8) -> Option<String> {
+    if let Some(&(name, _)) = NAMED_KEYS.iter().find(|(_, named)| *named == code) {
+        return Some(name.to_owned());
+    }
+    match code {
+        b'0'..=b'9' | b'A'..=b'Z' => Some(char::from(code).to_ascii_lowercase().to_string()),
+        F1..=F24 => Some(format!("f{}", code - F1 + 1)),
+        _ => None,
+    }
+}
+
+/// The virtual-key codes of F1 and F24, with the others between them.
+const F1: u8 = 0x70;
+const F24: u8 = 0x87;
 
 /// The combinations of each part of Tessera that has some, and the thread
 /// that holds them all with what ends with it.
@@ -261,6 +280,20 @@ fn watch(keys: &[Hotkey], ready: &mpsc::Sender<(u32, Vec<u32>)>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_key_that_has_a_name_is_named_back_as_its_code() {
+        let named: Vec<(u8, String)> =
+            { (0..=u8::MAX).filter_map(|code| Some((code, key_name(code)?))) }.collect();
+        // The letters, the digits, F1 to F24 and the keys with a name.
+        assert_eq!(named.len(), 26 + 10 + 24 + NAMED_KEYS.len());
+        for (code, name) in named {
+            assert_eq!(key_code(&name), Some(code), "`{name}`");
+        }
+        assert_eq!(key_name(0x41).as_deref(), Some("a"));
+        assert_eq!(key_name(0x7b).as_deref(), Some("f12"));
+        assert_eq!(key_name(0xba), None);
+    }
 
     #[test]
     fn held_keys_share_a_key_or_none() {

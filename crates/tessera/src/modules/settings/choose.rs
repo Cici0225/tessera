@@ -13,7 +13,7 @@ use gpui::{
     point, px,
 };
 
-use super::{CHIP_HEIGHT, Control, Face, Settings, chip_padding};
+use super::{CHIP_HEIGHT, Control, Face, Settings};
 use crate::theme::Theme;
 use crate::ui::{icon, segmented_width, text_width};
 
@@ -113,24 +113,6 @@ impl Settings {
             .child(button)
             .children(menu)
             .into_any_element()
-    }
-
-    /// How wide the button is that shows `current` and opens a menu.
-    pub(super) fn opener_width(
-        &self,
-        current: &SharedString,
-        theme: &Theme,
-        window: &Window,
-    ) -> Pixels {
-        let typography = theme.typography;
-        let text = text_width(current, typography.family, typography.label_size, window);
-        let mark = text_width(
-            &SharedString::new_static(ICON_OPEN),
-            typography.icon_family,
-            typography.label_medium(),
-            window,
-        );
-        text + theme.spacing.small + mark + chip_padding(theme) * 2.
     }
 
     /// A button that shows `current` and opens a menu or a list, with a

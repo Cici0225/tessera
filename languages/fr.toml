@@ -266,12 +266,20 @@ short-weekdays = ["Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam.", "Dim."]
 
 # Settings: the key combinations.
 "Keys" = "Touches"
-"Key combinations Tessera answers wherever they are pressed. One that Windows or another program holds does nothing and is reported as a problem." = "Combinaisons de touches auxquelles Tessera répond où qu'elles soient pressées. Une combinaison déjà prise par Windows ou un autre programme ne fait rien et est signalée comme un problème."
+"Key combinations Tessera answers wherever they are pressed." = "Combinaisons de touches auxquelles Tessera répond où qu'on les presse."
 "No key combination is set." = "Aucune combinaison de touches définie."
+"Combination" = "Combinaison"
+"Press the keys…" = "Appuyez sur les touches…"
+"Hold Ctrl, Alt or Win, then press a key." = "Maintenez Ctrl, Alt ou Win, puis appuyez sur une touche."
+"Opens" = "Ouvre"
+"Side" = "Côté"
+"Order" = "Ordre"
+"Number" = "Numéro"
+"These are not keys Tessera can hold." = "Tessera ne peut pas réserver ces touches."
+"The file asks it for what Tessera does not know." = "Le fichier demande ce que Tessera ne connaît pas."
+"A combination above presses the same keys." = "Une combinaison plus haut utilise les mêmes touches."
+"Windows, another program or the workspaces hold these keys." = "Windows, un autre programme ou les espaces de travail réservent ces touches."
 "Add a key" = "Ajouter une combinaison"
-"Remove the key" = "Supprimer la combinaison"
-"Held" = "Maintenues"
-"Key" = "Touche"
 "Does" = "Action"
 "Popup" = "Fenêtre contextuelle"
 "Focus" = "Focus"
@@ -283,7 +291,6 @@ short-weekdays = ["Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam.", "Dim."]
 "Right" = "Droite"
 "Up" = "Haut"
 "Down" = "Bas"
-"The program is written in the file by hand." = "Le programme s'écrit à la main dans le fichier."
 "Empty" = "Vide"
 "Tessera keeps no workspaces of its own" = "Tessera ne tient pas d'espaces de travail à elle"
 "Updating" = "Mise à jour"
@@ -320,7 +327,6 @@ short-weekdays = ["Lun.", "Mar.", "Mer.", "Jeu.", "Ven.", "Sam.", "Dim."]
 
 # Settings: keys that name an action.
 "Action" = "Action"
-"The action is written in the file by hand." = "L’action est écrite à la main dans le fichier."
 
 # Tessera as the shell of the session (shell-host).
 "Shell of the session" = "Shell de la session"

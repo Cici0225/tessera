@@ -21,6 +21,11 @@
 //! in front, which Explorer answers with the dialog to shut down; Alt+F4
 //! anywhere else still closes a window.
 //!
+//! While a combination is being recorded and a window of Tessera is in
+//! front, the hook keeps the next key pressed from everyone and reports
+//! it with the keys held, so that a combination Tessera or Windows holds
+//! is recorded like any other, whatever the keyboard layout.
+//!
 //! The hook has a thread of its own: Windows passes a key on without
 //! asking when the thread of a hook is busy for a fraction of a second,
 //! and the thread that draws sometimes is.
@@ -32,18 +37,18 @@ use std::thread;
 use anyhow::{Context, anyhow};
 use async_channel::{Receiver, Sender};
 
-use super::hotkeys::{Hotkey, Modifiers};
+use super::hotkeys::{Hotkey, Modifiers, key_name};
 use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
-use windows::Win32::System::Threading::GetCurrentThreadId;
+use windows::Win32::System::Threading::{GetCurrentProcessId, GetCurrentThreadId};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT,
-    KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY, VK_CONTROL, VK_ESCAPE, VK_F4, VK_LWIN, VK_MENU,
-    VK_RWIN, VK_SHIFT,
+    KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY, VK_CONTROL, VK_ESCAPE, VK_F4, VK_LCONTROL, VK_LMENU,
+    VK_LSHIFT, VK_LWIN, VK_MENU, VK_RCONTROL, VK_RMENU, VK_RSHIFT, VK_RWIN, VK_SHIFT,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, GetClassNameW, GetDesktopWindow, GetForegroundWindow, GetMessageW,
-    GetShellWindow, HC_ACTION, KBDLLHOOKSTRUCT, MSG, PostThreadMessageW, SetWindowsHookExW,
-    UnhookWindowsHookEx, WH_KEYBOARD_LL, WM_KEYDOWN, WM_QUIT, WM_SYSKEYDOWN,
+    GetShellWindow, GetWindowThreadProcessId, HC_ACTION, KBDLLHOOKSTRUCT, MSG, PostThreadMessageW,
+    SetWindowsHookExW, UnhookWindowsHookEx, WH_KEYBOARD_LL, WM_KEYDOWN, WM_QUIT, WM_SYSKEYDOWN,
 };
 
 /// A key code no keyboard has and no program listens to.
@@ -106,6 +111,8 @@ static SWALLOWED: AtomicU32 = AtomicU32::new(0);
 static CHOOSING: AtomicBool = AtomicBool::new(false);
 /// Whether Alt+F4 on the desktop is taken.
 static DESKTOP_CLOSE: AtomicBool = AtomicBool::new(false);
+/// Whether a combination is being recorded.
+static RECORDING: AtomicBool = AtomicBool::new(false);
 /// The thread that has the hook, or zero while there is no hook.
 static WATCHER: AtomicU32 = AtomicU32::new(0);
 static PRESSED: OnceLock<(Sender<()>, Receiver<()>)> = OnceLock::new();
@@ -240,11 +247,146 @@ impl TakenKeys {
     }
 }
 
+/// What a key pressed while a combination is recorded makes of it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Recorded {
+    /// The key named `key`, as a combination names it, pressed while
+    /// `held` were down.
+    Combination { held: Modifiers, key: String },
+    /// A key that makes no combination, and the recording goes on: one
+    /// pressed by itself or with Shift alone where it types, which would
+    /// take the typing of a character from every program, or one a
+    /// combination cannot name.
+    Lone,
+    /// Esc pressed by itself, which records nothing.
+    CalledOff,
+}
+
+impl Recorded {
+    /// What the key of the virtual-key code `key` going down while `held`
+    /// are down records.
+    fn of(held: Modifiers, key: u16) -> Self {
+        let alone = held == Modifiers::default();
+        if alone && key == VK_ESCAPE.0 {
+            return Self::CalledOff;
+        }
+        let Some(name) = u8::try_from(key).ok().and_then(key_name) else {
+            return Self::Lone;
+        };
+        let shift = Modifiers {
+            shift: true,
+            ..Modifiers::default()
+        };
+        if alone || (held == shift && types(&name)) {
+            return Self::Lone;
+        }
+        Self::Combination { held, key: name }
+    }
+
+    /// Whether the recording ends with this.
+    fn ends(&self) -> bool {
+        *self != Self::Lone
+    }
+}
+
+/// Whether the key a combination calls `name` types a character.
+fn types(name: &str) -> bool {
+    name.len() == 1 || ["space", "period", "comma", "plus", "minus", "backquote"].contains(&name)
+}
+
+fn recordings() -> &'static (Sender<Recorded>, Receiver<Recorded>) {
+    static RECORDED: OnceLock<(Sender<Recorded>, Receiver<Recorded>)> = OnceLock::new();
+    // A key that ends the recording never waits behind another.
+    RECORDED.get_or_init(async_channel::unbounded)
+}
+
+/// The recording of one key combination, which ends with the first one
+/// pressed, with Esc pressed by itself, or when this is dropped.
+pub struct KeyRecording;
+
+impl KeyRecording {
+    /// Starts recording; each key pressed arrives at the receiver, until
+    /// one ends it.
+    pub fn start() -> anyhow::Result<(Self, Receiver<Recorded>)> {
+        let receiver = recordings().1.clone();
+        // A recording before that nobody waited for is over.
+        while receiver.try_recv().is_ok() {}
+        RECORDING.store(true, Ordering::Relaxed);
+        watch_while_needed()?;
+        Ok((Self, receiver))
+    }
+}
+
+impl Drop for KeyRecording {
+    fn drop(&mut self) {
+        RECORDING.store(false, Ordering::Relaxed);
+        if let Err(error) = watch_while_needed() {
+            report!("the keyboard is still watched: {error:#}");
+        }
+    }
+}
+
+/// Whether a window of Tessera is in front.
+fn own_window_in_front() -> bool {
+    let mut process = 0;
+    // SAFETY: the calls only read system state; `process` outlives the
+    // call that writes it.
+    unsafe {
+        GetWindowThreadProcessId(GetForegroundWindow(), Some(&raw mut process));
+        process == GetCurrentProcessId()
+    }
+}
+
+/// Whether `key` is one that is held for a combination.
+fn is_modifier(key: VIRTUAL_KEY) -> bool {
+    [
+        VK_SHIFT,
+        VK_LSHIFT,
+        VK_RSHIFT,
+        VK_CONTROL,
+        VK_LCONTROL,
+        VK_RCONTROL,
+        VK_MENU,
+        VK_LMENU,
+        VK_RMENU,
+        VK_LWIN,
+        VK_RWIN,
+    ]
+    .contains(&key)
+}
+
+/// Whether the key that went down is kept from everyone while a
+/// combination is recorded and a window of Tessera is in front: every key
+/// but those held for one. It is reported, and a combination or Esc ends
+/// the recording.
+fn recording_key(key: VIRTUAL_KEY, down: bool) -> bool {
+    if !down || is_modifier(key) || !RECORDING.load(Ordering::Relaxed) || !own_window_in_front() {
+        return false;
+    }
+    let held = Modifiers::down_now();
+    if held.windows {
+        // Windows does not see the key, and would take the Windows key
+        // for pressed by itself.
+        if let Ok(mut press) = PRESS.lock() {
+            press.joined();
+        }
+        press_unassigned_key();
+    }
+    SWALLOWED.store(u32::from(key.0), Ordering::Relaxed);
+    let recorded = Recorded::of(held, key.0);
+    if recorded.ends() {
+        RECORDING.store(false, Ordering::Relaxed);
+    }
+    recordings().0.try_send(recorded).ok();
+    true
+}
+
 /// Sets the hook while something needs it and removes it otherwise.
 fn watch_while_needed() -> anyhow::Result<()> {
     let needed = WINDOWS_KEY.load(Ordering::Relaxed)
         || CHOOSING.load(Ordering::Relaxed)
         || DESKTOP_CLOSE.load(Ordering::Relaxed)
+        || RECORDING.load(Ordering::Relaxed)
         || TAKEN.lock().is_ok_and(|taken| !taken.is_empty());
     let watcher = WATCHER.load(Ordering::Relaxed);
     match (needed, watcher != 0) {
@@ -451,7 +593,11 @@ unsafe extern "system" fn key_event(code: i32, wparam: WPARAM, lparam: LPARAM) -
             let key = VIRTUAL_KEY(event.vkCode as u16);
             let windows = key == VK_LWIN || key == VK_RWIN;
             let down = matches!(wparam.0 as u32, WM_KEYDOWN | WM_SYSKEYDOWN);
-            if taken_key(key, down) || start_key(key, down) || desktop_close_key(key, down) {
+            if recording_key(key, down)
+                || taken_key(key, down)
+                || start_key(key, down)
+                || desktop_close_key(key, down)
+            {
                 return LRESULT(1);
             }
             let modified = windows && down && modifier_held();
@@ -494,6 +640,33 @@ mod tests {
         assert_eq!(ChoiceKey::of(0x28), Some(ChoiceKey::Down));
         assert_eq!(ChoiceKey::of(0x2E), Some(ChoiceKey::Delete));
         assert_eq!(ChoiceKey::of(0x09), None);
+    }
+
+    #[test]
+    fn a_named_key_pressed_with_keys_held_is_recorded_and_esc_alone_calls_it_off() {
+        let held = |text| Modifiers::parse(text).unwrap();
+        let combination = |text, key: &str| Recorded::Combination {
+            held: held(text),
+            key: key.to_owned(),
+        };
+        assert_eq!(
+            Recorded::of(held("ctrl+alt"), 0x41),
+            combination("ctrl+alt", "a")
+        );
+        assert_eq!(
+            Recorded::of(held("shift"), 0x74),
+            combination("shift", "f5")
+        );
+        assert_eq!(
+            Recorded::of(Modifiers::default(), 0x1b),
+            Recorded::CalledOff
+        );
+        // A key by itself, one Shift alone makes type, or one a
+        // combination has no name for makes none.
+        assert_eq!(Recorded::of(Modifiers::default(), 0x41), Recorded::Lone);
+        assert_eq!(Recorded::of(held("shift"), 0x41), Recorded::Lone);
+        assert_eq!(Recorded::of(held("shift"), 0xbe), Recorded::Lone);
+        assert_eq!(Recorded::of(held("ctrl"), 0xba), Recorded::Lone);
     }
 
     #[test]
