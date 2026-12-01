@@ -24,6 +24,7 @@ id = "breaks"
 # names another popup for it.
 [[widget]]
 name = "reminder"
+label = { en = "Next break", ru = "Следующий перерыв" }
 refresh_seconds = 1
 popup = "panel"
 
@@ -31,6 +32,7 @@ popup = "panel"
 # was taken, for a popup.
 [[widget]]
 name = "controls"
+label = { en = "Break controls", ru = "Управление перерывами" }
 refresh_seconds = 1
 
 # Layouts refer to this popup as "breaks.panel".

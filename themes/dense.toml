@@ -4,6 +4,8 @@
 # and add it in Settings > Themes > Layers, or write
 # `theme_layers = ["dense"]` at the top of config.toml.
 
+name = "Dense"
+
 [spacing]
 tiny = 3
 small = 6

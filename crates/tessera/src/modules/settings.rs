@@ -15,32 +15,33 @@ mod links;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
+use chrono::{NaiveDate, NaiveDateTime};
 use gpui::{
-    AnyElement, AnyView, AppContext, Context, CursorStyle, Div, FocusHandle, FontWeight,
+    AnyElement, AnyView, AppContext, AsyncApp, Context, CursorStyle, Div, FocusHandle, FontWeight,
     InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Pixels, Render, SharedString,
-    Stateful, StatefulInteractiveElement, Styled, Subscription, Window, div, img, px,
+    Stateful, StatefulInteractiveElement, Styled, Subscription, WeakEntity, Window, div, img, px,
     transparent_black,
 };
 
 use crate::config::edit::{CardLength, ConfigFile, DEEDS, LAYOUTS, Place, Slot};
-use crate::config::{Config, Displays, Hiding, SurfaceConfig, WidgetSpec, config_dir};
+use crate::config::{Config, Displays, Hiding, SurfaceConfig, WidgetSpec, config_dir, theme_file};
 use crate::desk::{CardConfig, Corner};
 use crate::extension::registry::Kind as OfferKind;
 use crate::flyout::FlyoutPlace;
 use crate::i18n::Language;
-use crate::icons::AppIcons;
+use crate::icons::{AppIcons, Icon};
 use crate::keys::Shortcuts;
 use crate::module::{Module, WidgetRegistry};
 use crate::modules::marketplace::{Changed, Marketplace};
 use crate::motion::{Interaction, Spring, mix, staggered};
-use crate::options::OptionDecl;
+use crate::options::{Label, OptionDecl};
 use crate::panel::Arranging;
-use crate::platform::{AppWindow, ScreenEdge};
+use crate::platform::{AppWindow, ScreenEdge, program_name};
 use crate::popup::Popups;
 use crate::shell::Shell;
-use crate::theme::WALLPAPER_THEME;
-use crate::theme::{ACCENT_THEME, Theme};
+use crate::theme::{ACCENT_THEME, BUILTIN_THEME, Theme, WALLPAPER_THEME, theme_name};
 use crate::ui::focus::{self, KeyboardStop, Stops};
 use crate::ui::{Pick, choice_row, icon, segment, state_layer, switch, text_width};
 use choose::Offer;
@@ -232,6 +233,10 @@ impl Answer {
 enum Kind {
     /// One of a few answers, each with what it says.
     Choice(&'static [(&'static str, Answer)]),
+    /// One of a few patterns of a moment (`strftime`), each shown as what
+    /// it writes at [`sample_moment`] in the language in use; `Unset`
+    /// says "Default".
+    Moment(&'static [Answer]),
     /// One of the nine places of the screen, read row by row, each with
     /// its name: chosen on a grid of three by three.
     Grid(&'static [(&'static str, Answer)]),
@@ -250,6 +255,20 @@ enum Kind {
 }
 
 impl Kind {
+    /// The answers of a choice, in order, each with what it says in
+    /// `language`; none for a number or a switch.
+    fn offered(self, language: Language) -> Vec<(SharedString, Answer)> {
+        match self {
+            Self::Choice(answers) | Self::Grid(answers) => { answers.iter() }
+                .map(|&(label, answer)| (language.say(label).into(), answer))
+                .collect(),
+            Self::Moment(answers) => { answers.iter() }
+                .map(|&answer| (moment_shown(answer, language), answer))
+                .collect(),
+            Self::Count { .. } | Self::Switch { .. } => Vec::new(),
+        }
+    }
+
     /// Whether a switch between `on` and `off` is on in a file that holds
     /// `current`.
     fn is_on(on: Answer, off: Answer, current: Option<&toml::Value>) -> bool {
@@ -439,12 +458,12 @@ const SETTINGS: &[Setting] = &[
         title: "Format",
         target: Target::Widget("clock", "format"),
         shown: Shown::Always,
-        kind: Kind::Choice(&[
-            ("Default", Answer::Unset),
-            ("14:05", Answer::Text("%H:%M")),
-            ("2:05 PM", Answer::Text("%-I:%M %p")),
-            ("14:05  21.11.2026", Answer::Text("%H:%M  %d.%m.%Y")),
-            ("Sat, 21 Nov  14:05", Answer::Text("%a, %-d %b  %H:%M")),
+        kind: Kind::Moment(&[
+            Answer::Unset,
+            Answer::Text("%H:%M"),
+            Answer::Text("%-I:%M %p"),
+            Answer::Text("%H:%M  %d.%m.%Y"),
+            Answer::Text("%a, %-d %b  %H:%M"),
         ]),
     },
     Setting {
@@ -914,6 +933,9 @@ enum Face {
         first: bool,
         last: bool,
     },
+    /// A tinted chip of a program: its icon, where it has one, and its
+    /// name.
+    Program { name: SharedString, image: Icon },
     /// An answer in a menu.
     Item { text: SharedString, chosen: bool },
     /// A place of the grid that chooses a place of the screen.
@@ -963,9 +985,12 @@ const WIDGET_LABELS: &[(&str, &str)] = &[
 ];
 
 /// What the widget a layout names `name` is called: one of Tessera by
-/// what it shows, one of an extension by the extension and its own name,
-/// any other by `name` itself.
-fn widget_name(name: &str, language: Language) -> String {
+/// what it shows, one of an extension by the label it has in `labels`,
+/// else by the extension and its own name, any other by `name` itself.
+fn widget_name(name: &str, labels: &HashMap<String, Label>, language: Language) -> String {
+    if let Some(label) = labels.get(name) {
+        return label.text(language);
+    }
     if let Some((owner, title)) = name.split_once('.') {
         return format!("{owner} \u{b7} {title}");
     }
@@ -978,8 +1003,8 @@ fn widget_name(name: &str, language: Language) -> String {
 
 /// What a widget of the layout is called: its name, and its text where it
 /// has one, which tells several of a kind apart.
-fn widget_title(spec: &WidgetSpec, language: Language) -> String {
-    let name = widget_name(&spec.widget, language);
+fn widget_title(spec: &WidgetSpec, labels: &HashMap<String, Label>, language: Language) -> String {
+    let name = widget_name(&spec.widget, labels, language);
     match spec.options.get("text").and_then(toml::Value::as_str) {
         Some(text) => format!("{name}: {text}"),
         None => name,
@@ -1056,13 +1081,89 @@ fn plain(path: &Path) -> String {
     path.to_string_lossy().replace('\\', "/")
 }
 
-/// What a pinned application is called: the file name without its
-/// extension for a path, the name itself otherwise.
-fn pin_title(pin: &str) -> String {
+/// What a pinned application is called: the name `names` has for its
+/// program, else the file name without its extension, for a path; the
+/// name itself otherwise.
+fn pin_title(pin: &str, names: &HashMap<PathBuf, Option<SharedString>>) -> SharedString {
     let path = Path::new(pin);
-    match path.file_stem() {
-        Some(stem) if path.is_absolute() => stem.to_string_lossy().into_owned(),
-        _ => pin.to_owned(),
+    if path.is_absolute() {
+        program_title(path, names)
+    } else {
+        SharedString::new(pin)
+    }
+}
+
+/// What the program at `path` is called: the name `names` has for it,
+/// else its file name without the extension.
+fn program_title(path: &Path, names: &HashMap<PathBuf, Option<SharedString>>) -> SharedString {
+    let stem = || {
+        path.file_stem()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned()
+    };
+    names
+        .get(path)
+        .cloned()
+        .flatten()
+        .unwrap_or_else(|| stem().into())
+}
+
+/// Whether the windows of `program` are those of another program or of
+/// Windows itself, so that it is no application to pin: the shell of
+/// Windows, the frame of packaged applications, and the helpers that draw
+/// the windows of a program, such as `steamwebhelper` those of Steam.
+fn serves_another(program: &Path) -> bool {
+    let name = program.file_stem().unwrap_or_default();
+    let name = name.to_string_lossy().to_lowercase();
+    ["explorer", "applicationframehost"].contains(&name.as_str()) || name.ends_with("webhelper")
+}
+
+/// The themes there are to choose, by the names of their files, and what
+/// each calls itself.
+#[derive(Default)]
+struct ThemeFiles {
+    /// The names of the files, in order, those of the colors of Windows
+    /// and of the wallpaper first.
+    ids: Vec<String>,
+    /// What each file gives as its name, with when the file had been
+    /// written when it was read.
+    names: HashMap<String, (Option<SystemTime>, Option<SharedString>)>,
+}
+
+impl ThemeFiles {
+    /// Lists the themes of the themes directory again, and reads the name
+    /// of each file that is new or was written since it was last read.
+    fn refresh(&mut self) {
+        self.ids = themes();
+        let written = |id: &str| {
+            let file = config_dir()?.join(theme_file(id));
+            fs::metadata(file).and_then(|file| file.modified()).ok()
+        };
+        let mut names = HashMap::new();
+        for id in &self.ids {
+            let at = written(id);
+            let named = match self.names.remove(id) {
+                Some((read_at, name)) if read_at == at => name,
+                _ => theme_name(id).map(SharedString::from),
+            };
+            names.insert(id.clone(), (at, named));
+        }
+        self.names = names;
+    }
+
+    /// What the theme `id` is called: the themes Tessera makes in
+    /// `language`, any other by the name its file gives, else by the name
+    /// of its file.
+    fn title(&self, id: &str, language: Language) -> SharedString {
+        match id {
+            BUILTIN_THEME => language.say("Built-in").into(),
+            ACCENT_THEME => language.say("Windows accent").into(),
+            WALLPAPER_THEME => language.say("Wallpaper colors").into(),
+            _ => { self.names.get(id) }
+                .and_then(|(_, name)| name.clone())
+                .unwrap_or_else(|| SharedString::new(id)),
+        }
     }
 }
 
@@ -1091,15 +1192,21 @@ fn themes() -> Vec<String> {
     names
 }
 
-/// What the chip of the theme `name` says.
-fn theme_title(name: &str, language: Language) -> SharedString {
-    if name == WALLPAPER_THEME {
-        return language.say("Wallpaper colors").into();
-    }
-    if name == ACCENT_THEME {
-        language.say("Windows accent").into()
-    } else {
-        SharedString::new(name)
+/// The moment the answers of a [`Kind::Moment`] are shown writing: a
+/// Saturday afternoon late in the year, whose day and month tell apart
+/// every way of writing them.
+fn sample_moment() -> NaiveDateTime {
+    NaiveDate::from_ymd_opt(2026, 11, 21)
+        .and_then(|day| day.and_hms_opt(14, 5, 0))
+        .unwrap_or_default()
+}
+
+/// What an answer of a [`Kind::Moment`] says in `language`: the moment
+/// its pattern writes, or "Default" for none.
+fn moment_shown(answer: Answer, language: Language) -> SharedString {
+    match answer {
+        Answer::Text(format) => language.moment(sample_moment(), format).into(),
+        _ => language.say("Default").into(),
     }
 }
 
@@ -1129,11 +1236,17 @@ pub struct Settings {
     failure: Option<SharedString>,
     /// The widgets a layout can name.
     available: Vec<String>,
+    /// What those of extensions that say what they are called are called.
+    widget_labels: HashMap<String, Label>,
     /// Which of them are made to fill a popup or a card, not for a bar.
     panels: HashSet<String>,
     /// The programs with an open window that are not pinned.
     running: Vec<PathBuf>,
-    themes: Vec<String>,
+    /// What the programs pinned or running are called, by their paths,
+    /// read once for each, away from the thread that draws, as they are
+    /// first listed; `None` while it is read.
+    program_names: HashMap<PathBuf, Option<SharedString>>,
+    themes: ThemeFiles,
     /// The languages there are to choose.
     languages: Vec<Language>,
     /// The widget of a bar that is being dragged.
@@ -1192,9 +1305,11 @@ impl Settings {
             markets: HashMap::new(),
             failure: None,
             available: Vec::new(),
+            widget_labels: HashMap::new(),
             panels: HashSet::new(),
             running: Vec::new(),
-            themes: Vec::new(),
+            program_names: HashMap::new(),
+            themes: ThemeFiles::default(),
             languages: Vec::new(),
             lifted: None,
             adding: None,
@@ -1226,9 +1341,10 @@ impl Settings {
     fn look_around(&mut self, cx: &mut Context<Self>) {
         let registry = cx.global::<WidgetRegistry>();
         self.available = registry.names();
+        self.widget_labels = registry.labels().clone();
         let panels = self.available.iter();
         self.panels = panels.filter(|id| registry.is_panel(id)).cloned().collect();
-        self.themes = themes();
+        self.themes.refresh();
         self.languages = Language::installed();
         let mut popups = cx.global::<WidgetRegistry>().popup_names();
         let own = self.config.iter().flat_map(|config| &config.popups);
@@ -1236,12 +1352,12 @@ impl Settings {
         popups.sort();
         popups.dedup();
         self.popups = popups;
-        let pins = self
+        let pinned = self
             .config
             .as_ref()
             .and_then(Config::pinned)
             .unwrap_or_default();
-        let pins: Vec<String> = pins.iter().map(|pin| pin.to_lowercase()).collect();
+        let pins: Vec<String> = pinned.iter().map(|pin| pin.to_lowercase()).collect();
         let mut running: Vec<PathBuf> = Vec::new();
         for window in AppWindow::enumerate() {
             let Some(program) = window.executable else {
@@ -1249,11 +1365,47 @@ impl Settings {
             };
             let name = plain(&program).to_lowercase();
             let known = |other: &PathBuf| plain(other).to_lowercase() == name;
-            if !pins.contains(&name) && !running.iter().any(known) {
+            if !pins.contains(&name) && !running.iter().any(known) && !serves_another(&program) {
                 running.push(program);
             }
         }
+        let pinned = pinned
+            .iter()
+            .map(PathBuf::from)
+            .filter(|pin| pin.is_absolute());
+        let unnamed: Vec<PathBuf> = { pinned.chain(running.iter().cloned()) }
+            .filter(|program| !self.program_names.contains_key(program))
+            .collect();
         self.running = running;
+        self.name_programs(unnamed, cx);
+    }
+
+    /// Reads what each of `programs` is called, away from the thread that
+    /// draws, and shows it once read.
+    fn name_programs(&mut self, programs: Vec<PathBuf>, cx: &mut Context<Self>) {
+        if programs.is_empty() {
+            return;
+        }
+        for program in &programs {
+            self.program_names.insert(program.clone(), None);
+        }
+        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+            let read = cx.background_executor().spawn(async move {
+                { programs.into_iter() }
+                    .map(|program| {
+                        let name = SharedString::from(program_name(&program));
+                        (program, Some(name))
+                    })
+                    .collect::<Vec<_>>()
+            });
+            let named = read.await;
+            this.update(cx, |this, cx| {
+                this.program_names.extend(named);
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
     }
 
     /// Keeps what the file holds now: `config` as the shell runs it, with
@@ -1345,7 +1497,7 @@ impl Settings {
                 // or one no more.
                 if let Ok(market) = market.clone().downcast::<Marketplace>() {
                     let changed = |this: &mut Self, _, _: &Changed, cx: &mut Context<Self>| {
-                        this.themes = themes();
+                        this.themes.refresh();
                         this.read_declared(cx);
                         cx.notify();
                     };
@@ -1415,9 +1567,8 @@ impl Settings {
                 let Some(setting) = SETTINGS.get(index) else {
                     return;
                 };
-                if let Kind::Choice(answers) | Kind::Grid(answers) = setting.kind
-                    && let Some(&(_, answer)) = answers.get(choice)
-                {
+                let offered = setting.kind.offered(Language::of(cx));
+                if let Some(&(_, answer)) = offered.get(choice) {
                     self.put(setting.target, answer, cx);
                 }
             }
@@ -1540,7 +1691,7 @@ impl Settings {
                 }
             }
             Control::Theme(choice) => {
-                let theme = choice.and_then(|index| self.themes.get(index).cloned());
+                let theme = choice.and_then(|index| self.themes.ids.get(index).cloned());
                 if choice.is_some() && theme.is_none() {
                     return;
                 }
@@ -1616,6 +1767,14 @@ impl Settings {
                 first,
                 last,
             } => segment(&theme, text, chosen, first, last, state).h(CHIP_HEIGHT),
+            Face::Program { name, image } => round()
+                .h(CHIP_HEIGHT)
+                .px(chip_padding(&theme))
+                .gap(theme.spacing.tiny + theme.spacing.tiny)
+                .bg(state_layer(&theme, theme.colors.secondary_container, state))
+                .text_color(theme.colors.primary)
+                .children(image.map(|image| img(image).size(CHIP_MARK).flex_none()))
+                .child(name),
             Face::Item { text, chosen } => {
                 let mark = if chosen { ICON_CHOSEN } else { "" };
                 choice_row(&theme, mark, text, None, chosen, state)
@@ -1675,11 +1834,11 @@ impl Settings {
             } else {
                 theme.colors.outline
             })
-            .child(
-                div()
-                    .pr(theme.spacing.tiny)
-                    .child(widget_title(spec, language)),
-            )
+            .child(div().pr(theme.spacing.tiny).child(widget_title(
+                spec,
+                &self.widget_labels,
+                language,
+            )))
             .children(buttons)
             .into_any_element()
     }
@@ -1697,7 +1856,7 @@ impl Settings {
         let theme = *cx.global::<Theme>();
         let language = Language::of(cx);
         let known = self.available.contains(&spec.widget);
-        let title: SharedString = widget_title(spec, language).into();
+        let title: SharedString = widget_title(spec, &self.widget_labels, language).into();
         let grab = Control::Grab(place);
         let state = self
             .interactions
@@ -1930,9 +2089,15 @@ impl Settings {
             if matches!(holder, Holder::Slot(..)) && self.panels.contains(&name) {
                 continue;
             }
+            let labels = &self.widget_labels;
             let (owner, title) = match name.split_once('.') {
-                Some((owner, title)) => (Some(owner.to_owned()), title.to_owned()),
-                None => (None, widget_name(&name, language)),
+                // Under the name of its extension, its own name is enough.
+                Some((owner, own)) => {
+                    let title = { labels.get(&name) }
+                        .map_or_else(|| own.to_owned(), |label| label.text(language));
+                    (Some(owner.to_owned()), title)
+                }
+                None => (None, widget_name(&name, labels, language)),
             };
             let face = Face::Chip {
                 text: title.into(),
@@ -2096,6 +2261,7 @@ impl Settings {
         for (index, pin) in pins.iter().enumerate() {
             let remove = self.control(Control::Unpin(index), Face::Glyph(ICON_REMOVE), window, cx);
             let image = cx.global::<AppIcons>().of_executable(Path::new(pin));
+            let title = pin_title(pin, &self.program_names);
             pinned.push(
                 div()
                     .flex_none()
@@ -2112,16 +2278,16 @@ impl Settings {
                         CHIP_TINT,
                     ))
                     .children(image.map(|image| img(image).size(CHIP_MARK).flex_none()))
-                    .child(pin_title(pin))
+                    .child(title)
                     .child(remove),
             );
         }
         let mut offers = Vec::new();
         for index in 0..self.running.len() {
-            let name = self.running[index].file_stem().unwrap_or_default();
-            let face = Face::Chip {
-                text: name.to_string_lossy().into_owned().into(),
-                selected: true,
+            let program = &self.running[index];
+            let face = Face::Program {
+                name: program_title(program, &self.program_names),
+                image: cx.global::<AppIcons>().of_executable(program),
             };
             offers.push(self.control(Control::Pin(index), face, window, cx));
         }
@@ -2150,22 +2316,23 @@ impl Settings {
         let mut choices = vec![self.control(
             Control::Theme(None),
             Face::Chip {
-                text: language.say("Built-in").into(),
+                text: self.themes.title(BUILTIN_THEME, language),
                 selected: current.is_none(),
             },
             window,
             cx,
         )];
-        for index in 0..self.themes.len() {
+        for index in 0..self.themes.ids.len() {
+            let id = &self.themes.ids[index];
             let face = Face::Chip {
-                text: theme_title(&self.themes[index], language),
-                selected: current == Some(self.themes[index].as_str()),
+                text: self.themes.title(id, language),
+                selected: current == Some(id.as_str()),
             };
             choices.push(self.control(Control::Theme(Some(index)), face, window, cx));
         }
         card(&theme, language.say("Theme"))
             .child(wrap(&theme).children(choices))
-            .children((self.themes.len() == 1).then(|| {
+            .children((self.themes.ids.len() == 1).then(|| {
                 note(
                     &theme,
                     language.say("Theme files are looked for in the themes directory of the configuration directory."),
@@ -2280,23 +2447,21 @@ impl Settings {
         let setting = &SETTINGS[index];
         let current = self.current(setting.target).cloned();
         // Each answer of a choice, as the setting at `index` takes it.
-        let offers = |answers: &'static [(&'static str, Answer)]| -> Vec<Offer> {
-            { answers.iter().enumerate() }
-                .map(|(choice, &(label, answer))| Offer {
-                    text: language.say(label).into(),
-                    control: Control::Set(index, choice),
-                    chosen: answer.is(current.as_ref()),
-                })
-                .collect()
-        };
+        let offers = { setting.kind.offered(language).into_iter().enumerate() }
+            .map(|(choice, (text, answer))| Offer {
+                text,
+                control: Control::Set(index, choice),
+                chosen: answer.is(current.as_ref()),
+            })
+            .collect();
         match setting.kind {
-            Kind::Choice(answers) => {
+            Kind::Choice(_) | Kind::Moment(_) => {
                 let menu = Control::Menu(Menu::Setting(index));
                 let room =
                     self.room_beside(language.say(setting.title), Across::Column, &theme, window);
-                self.one_of(menu, offers(answers), room, window, cx)
+                self.one_of(menu, offers, room, window, cx)
             }
-            Kind::Grid(answers) => self.place_grid(offers(answers), window, cx),
+            Kind::Grid(_) => self.place_grid(offers, window, cx),
             Kind::Count {
                 min, max, unset, ..
             } => {
@@ -2446,7 +2611,7 @@ impl Settings {
         let quit = self.rail_item(
             Control::Quit,
             ICON_QUIT,
-            language.say("Quit"),
+            language.say("Quit Tessera"),
             false,
             window,
             cx,
@@ -2758,14 +2923,27 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_widget_is_called_by_what_it_shows_or_by_its_extension() {
-        assert_eq!(widget_name("cpu", Language::English), "Processor");
-        assert_eq!(widget_name("cpu", Language::Russian), "Процессор");
+    fn a_widget_is_called_by_what_it_shows_or_by_its_label_or_its_extension() {
+        let translated = [("en", "Clicks"), ("ru", "Нажатия")];
+        let translated = translated.map(|(code, text)| (code.to_owned(), text.to_owned()));
+        let labels = HashMap::from([(
+            "counter.clicks".to_owned(),
+            Label::Translated(translated.into()),
+        )]);
+        assert_eq!(widget_name("cpu", &labels, Language::English), "Processor");
+        assert_eq!(widget_name("cpu", &labels, Language::Russian), "Процессор");
         assert_eq!(
-            widget_name("home.air", Language::Russian),
+            widget_name("counter.clicks", &labels, Language::Russian),
+            "Нажатия"
+        );
+        assert_eq!(
+            widget_name("home.air", &labels, Language::Russian),
             "home \u{b7} air"
         );
-        assert_eq!(widget_name("unheard-of", Language::English), "unheard-of");
+        assert_eq!(
+            widget_name("unheard-of", &labels, Language::English),
+            "unheard-of"
+        );
         for (_, label) in WIDGET_LABELS {
             let russian = Language::Russian.say(label);
             assert!(russian != *label || label.is_ascii() && label.len() <= 9);
@@ -2773,10 +2951,48 @@ mod tests {
     }
 
     #[test]
-    fn a_pinned_application_is_called_by_its_file_or_its_name() {
-        assert_eq!(pin_title("C:/Windows/System32/charmap.exe"), "charmap");
-        assert_eq!(pin_title("Command Prompt"), "Command Prompt");
-        assert_eq!(pin_title("notes.v2"), "notes.v2");
+    fn a_pinned_application_is_called_by_its_program_or_its_file_or_its_name() {
+        let named = PathBuf::from("C:/Program Files/WindowsApps/wt.exe");
+        let names = HashMap::from([(named, Some(SharedString::new("Terminal")))]);
+        assert_eq!(
+            pin_title("C:/Program Files/WindowsApps/wt.exe", &names),
+            "Terminal"
+        );
+        assert_eq!(
+            pin_title("C:/Windows/System32/charmap.exe", &names),
+            "charmap"
+        );
+        assert_eq!(pin_title("Command Prompt", &names), "Command Prompt");
+        assert_eq!(pin_title("notes.v2", &names), "notes.v2");
+    }
+
+    #[test]
+    fn the_shell_and_the_helpers_of_other_programs_are_not_offered_to_pin() {
+        assert!(serves_another(Path::new(r"C:\Windows\explorer.exe")));
+        let steam = r"C:\Program Files (x86)\Steam\bin\cef\cef.win7x64\steamwebhelper.exe";
+        assert!(serves_another(Path::new(steam)));
+        let frame = r"C:\Windows\System32\ApplicationFrameHost.exe";
+        assert!(serves_another(Path::new(frame)));
+        assert!(!serves_another(Path::new(
+            r"C:\Windows\System32\SnippingTool.exe"
+        )));
+    }
+
+    #[test]
+    fn a_pattern_of_a_moment_is_shown_as_it_writes_in_the_language() {
+        let pattern = Answer::Text("%a, %-d %b  %H:%M");
+        assert_eq!(
+            moment_shown(pattern, Language::English),
+            "Sat, 21 Nov  14:05"
+        );
+        assert_eq!(
+            moment_shown(pattern, Language::Russian),
+            "Сб, 21 ноя  14:05"
+        );
+        assert_eq!(
+            moment_shown(Answer::Unset, Language::Russian),
+            "По умолчанию"
+        );
     }
 
     #[test]

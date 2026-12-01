@@ -3,6 +3,7 @@
 # install it from the marketplace, or write `theme = "synthwave"` at the top
 # of config.toml. Its wallpaper is registry/wallpapers/synthwave.jpg.
 
+name = "Synthwave"
 seed = "#ff3ea5"
 scheme = "dark"
 

@@ -23,12 +23,14 @@ id = "exchange"
 # another popup for it.
 [[widget]]
 name = "rate"
+label = { en = "Rate", ru = "Курс" }
 refresh_seconds = 60
 popup = "board"
 
 # Every currency with its rate both ways, for a popup.
 [[widget]]
 name = "rates"
+label = { en = "Every rate", ru = "Все курсы" }
 refresh_seconds = 60
 
 [permissions]

@@ -26,12 +26,14 @@ network = ["api.open-meteo.com"]
 # below, unless the layout names another popup for it.
 [[widget]]
 name = "now"
+label = { en = "Now", ru = "Сейчас" }
 refresh_seconds = 30
 popup = "days"
 
 # The weather now and on the next days, for a popup.
 [[widget]]
 name = "forecast"
+label = { en = "Forecast", ru = "Прогноз" }
 refresh_seconds = 30
 
 # Layouts refer to this popup as "weather.days".

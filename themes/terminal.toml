@@ -3,6 +3,7 @@
 # install it from the marketplace, or write `theme = "terminal"` at the top
 # of config.toml. Its wallpaper is registry/wallpapers/terminal.jpg.
 
+name = "Terminal"
 seed = "#39ff6a"
 scheme = "dark"
 

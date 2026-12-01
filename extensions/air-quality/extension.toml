@@ -27,12 +27,14 @@ network = ["air-quality-api.open-meteo.com"]
 # below, unless the layout names another popup for it.
 [[widget]]
 name = "index"
+label = { en = "Air quality", ru = "Качество воздуха" }
 refresh_seconds = 60
 popup = "air"
 
 # The index with the particles and ozone behind it, for a popup.
 [[widget]]
 name = "details"
+label = { en = "Details", ru = "Подробности" }
 refresh_seconds = 60
 
 # Layouts refer to this popup as "air-quality.air".

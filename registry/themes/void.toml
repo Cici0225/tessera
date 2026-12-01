@@ -5,6 +5,7 @@
 # the settings, install it from the marketplace, or write `theme = "void"`
 # at the top of config.toml.
 
+name = "Void"
 seed = "#8fb996"
 scheme = "dark"
 

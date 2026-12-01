@@ -25,12 +25,14 @@ network = ["hacker-news.firebaseio.com"]
 # the popup below, unless the layout names another popup for it.
 [[widget]]
 name = "top"
+label = { en = "Top story", ru = "Главная новость" }
 refresh_seconds = 60
 popup = "front-page"
 
 # The top stories with their points and comments, for a popup.
 [[widget]]
 name = "stories"
+label = { en = "Top stories", ru = "Лучшие новости" }
 refresh_seconds = 60
 
 # Layouts refer to this popup as "hacker-news.front-page".

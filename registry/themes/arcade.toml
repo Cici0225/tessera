@@ -3,6 +3,7 @@
 # install it from the marketplace, or write `theme = "arcade"` at the top
 # of config.toml. Its wallpaper is registry/wallpapers/arcade.jpg.
 
+name = "Arcade"
 seed = "#ff3b4f"
 scheme = "dark"
 

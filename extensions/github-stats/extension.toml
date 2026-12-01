@@ -29,12 +29,14 @@ network = ["api.github.com"]
 # popup below, unless the layout names another popup for it.
 [[widget]]
 name = "stars"
+label = { en = "Stars", ru = "Звёзды" }
 refresh_seconds = 60
 popup = "repositories"
 
 # Every repository with its stars, forks and open issues, for a popup.
 [[widget]]
 name = "repos"
+label = { en = "Repositories", ru = "Репозитории" }
 refresh_seconds = 60
 
 # Layouts refer to this popup as "github-stats.repositories".

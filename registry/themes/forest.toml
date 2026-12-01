@@ -3,6 +3,7 @@
 # install it from the marketplace, or write `theme = "forest"` at the top
 # of config.toml. Its wallpaper is registry/wallpapers/forest.jpg.
 
+name = "Forest"
 seed = "#8fd18b"
 scheme = "dark"
 

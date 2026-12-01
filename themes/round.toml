@@ -3,6 +3,8 @@
 # %APPDATA%\tessera\themes\ and add it in Settings > Themes > Layers, or
 # write `theme_layers = ["round"]` at the top of config.toml.
 
+name = "Round"
+
 [shape]
 small = 14
 medium = 24

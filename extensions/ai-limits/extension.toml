@@ -11,11 +11,13 @@ id = "ai-limits"
 # One line for a bar: the tightest limit of each service.
 [[widget]]
 name = "summary"
+label = { en = "Summary", ru = "Сводка" }
 refresh_seconds = 30
 
 # Every limit with its plan and reset time, for a popup.
 [[widget]]
 name = "details"
+label = { en = "Every limit", ru = "Все лимиты" }
 refresh_seconds = 30
 
 [permissions]

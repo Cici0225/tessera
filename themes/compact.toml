@@ -2,6 +2,7 @@
 # %APPDATA%\tessera\themes\ and choose it in the settings, or write
 # `theme = "compact"` at the top of config.toml.
 
+name = "Compact"
 seed = "#8ab4f8"
 scheme = "dark"
 

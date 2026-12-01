@@ -3,6 +3,7 @@
 # install it from the marketplace, or write `theme = "glacier"` at the top
 # of config.toml. Its wallpaper is registry/wallpapers/glacier.jpg.
 
+name = "Glacier"
 seed = "#2b7fc4"
 scheme = "light"
 

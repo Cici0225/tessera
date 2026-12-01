@@ -3,6 +3,7 @@
 # install it from the marketplace, or write `theme = "ocean"` at the top
 # of config.toml. Its wallpaper is registry/wallpapers/ocean.jpg.
 
+name = "Ocean"
 seed = "#3fd0e8"
 scheme = "dark"
 

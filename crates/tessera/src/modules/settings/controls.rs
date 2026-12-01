@@ -35,7 +35,7 @@ use crate::options::{Kind, OptionDecl, OptionSet, PathPick, is_color, text_of};
 use crate::platform::font_families;
 use crate::popup::Popups;
 use crate::shell::Shell;
-use crate::theme::{ACCENT_THEME, BUILTIN_THEME, Theme, WALLPAPER_THEME, declared_settings};
+use crate::theme::{BUILTIN_THEME, Theme, declared_settings};
 use crate::ui::focus::{KeyboardStop, Stops};
 use crate::ui::{InstantStates, Slider, icon, switch};
 
@@ -491,7 +491,7 @@ impl Settings {
     /// packs.
     fn stackable(&self, stack: Stack) -> &[String] {
         match stack {
-            Stack::Layers => &self.themes,
+            Stack::Layers => &self.themes.ids,
             Stack::IconPacks => self.declared.read.icon_packs.as_deref().unwrap_or_default(),
         }
     }
@@ -736,24 +736,11 @@ impl Settings {
                 continue;
             };
             self.seek(name, first + cards.len());
-            let title = match name.as_str() {
-                BUILTIN_THEME => language.say("Built-in").to_owned(),
-                ACCENT_THEME => language.say("Windows accent").to_owned(),
-                WALLPAPER_THEME => language.say("Wallpaper colors").to_owned(),
-                other => other.to_owned(),
-            };
+            let title = self.themes.title(name, language);
             let lacking = set.is_empty().then_some("This theme declares no settings.");
             let owner = Owner::Theme(name.clone());
             cards.push(self.declared_card(
-                owner,
-                title.into(),
-                set,
-                problems,
-                lacking,
-                None,
-                config,
-                window,
-                cx,
+                owner, title, set, problems, lacking, None, config, window, cx,
             ));
         }
         self.declared.read.themes = themes;
@@ -770,8 +757,8 @@ impl Settings {
     ) -> AnyElement {
         let language = Language::of(cx);
         let base = config.theme.as_deref();
-        let titles: Vec<SharedString> = { self.themes.iter() }
-            .map(|name| super::theme_title(name, language))
+        let titles: Vec<SharedString> = { self.themes.ids.iter() }
+            .map(|id| self.themes.title(id, language))
             .collect();
         // The base theme is not stacked over itself.
         let offered = |name: &String| Some(name.as_str()) != base;

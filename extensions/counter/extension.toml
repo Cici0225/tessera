@@ -5,16 +5,19 @@ id = "counter"
 # The count with a button, for a bar.
 [[widget]]
 name = "clicks"
+label = { en = "Count with a button", ru = "Счёт с кнопкой" }
 
 # The count alone. A click on it opens the popup below, unless the layout
 # names another popup for it.
 [[widget]]
 name = "total"
+label = { en = "Count", ru = "Счёт" }
 popup = "panel"
 
 # Buttons that change the count, for a popup.
 [[widget]]
 name = "controls"
+label = { en = "Buttons", ru = "Кнопки" }
 
 # Layouts refer to this popup as "counter.panel". A popup of that name in
 # the layout replaces it.

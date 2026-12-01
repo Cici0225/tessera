@@ -136,6 +136,7 @@ short-weekdays = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
 "Account" = "Konto"
 "Volume" = "Lautstärke"
 "Quit" = "Beenden"
+"Quit Tessera" = "Tessera beenden"
 "Settings" = "Einstellungen"
 
 # Settings: the cards of the desktop.

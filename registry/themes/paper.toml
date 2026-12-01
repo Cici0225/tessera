@@ -3,6 +3,7 @@
 # install it from the marketplace, or write `theme = "paper"` at the top
 # of config.toml. Its wallpaper is registry/wallpapers/paper.jpg.
 
+name = "Paper"
 seed = "#8c4a2f"
 scheme = "light"
 

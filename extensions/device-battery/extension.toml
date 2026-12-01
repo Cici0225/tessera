@@ -24,12 +24,14 @@ devices = ["bluetooth"]
 # the popup below, unless the layout names another popup for it.
 [[widget]]
 name = "charge"
+label = { en = "Charge", ru = "Заряд" }
 refresh_seconds = 10
 popup = "devices"
 
 # Every paired device, for a popup.
 [[widget]]
 name = "all"
+label = { en = "Every device", ru = "Все устройства" }
 refresh_seconds = 10
 
 # Layouts refer to this popup as "device-battery.devices".

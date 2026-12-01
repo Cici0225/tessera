@@ -3,6 +3,7 @@
 # install it from the marketplace, or write `theme = "sakura"` at the top
 # of config.toml. Its wallpaper is registry/wallpapers/sakura.jpg.
 
+name = "Sakura"
 seed = "#d6457a"
 scheme = "light"
 

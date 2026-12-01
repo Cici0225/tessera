@@ -132,7 +132,7 @@ pub use win32::{RunHistory, RunningProcess};
 pub use win32::{SessionStartup, StartupApp, StartupEntry, StartupSource, SwitchRefusal};
 pub use win32::{SystemWallpaper, WallpaperPosition, user_locale};
 pub use win32::{WallpaperAnswers, WallpaperRequest, WallpaperServer};
-pub use win32::{expand_variables, find_program, recent_folder};
+pub use win32::{expand_variables, find_program, program_name, recent_folder};
 #[allow(
     unused_imports,
     reason = "for the features that ask Explorer while it runs"

@@ -11,6 +11,7 @@ use gpui::{AnyView, App, Global};
 
 use crate::actions::Actions;
 use crate::config::{PopupConfig, WidgetSpec};
+use crate::options::Label;
 use crate::platform::DisplayKey;
 
 /// A unit of shell functionality. Everything a surface shows comes from one.
@@ -104,6 +105,8 @@ pub struct WidgetRegistry {
     opened: HashMap<String, String>,
     /// The widgets made to fill a popup or a card, not to stand in a bar.
     panels: HashSet<String>,
+    /// What the widgets of extensions are called, where they say.
+    labels: HashMap<String, Label>,
 }
 
 impl WidgetRegistry {
@@ -188,6 +191,17 @@ impl WidgetRegistry {
     /// The names of the popups that come with the widgets.
     pub fn popup_names(&self) -> Vec<String> {
         self.popups.keys().cloned().collect()
+    }
+
+    /// Calls the widget `id` by `label` in the settings.
+    pub fn set_label(&mut self, id: &str, label: Label) {
+        self.labels.insert(id.to_owned(), label);
+    }
+
+    /// What the widgets that say what they are called are called, by
+    /// identifier.
+    pub fn labels(&self) -> &HashMap<String, Label> {
+        &self.labels
     }
 
     pub fn names(&self) -> Vec<String> {

@@ -3,6 +3,7 @@
 # install it from the marketplace, or write `theme = "lilac"` at the top
 # of config.toml. Its wallpaper is registry/wallpapers/lilac.jpg.
 
+name = "Lilac"
 seed = "#7b4fc9"
 scheme = "light"
 

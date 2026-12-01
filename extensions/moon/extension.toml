@@ -18,6 +18,7 @@ id = "moon"
 # opens the popup below, unless the layout names another popup for it.
 [[widget]]
 name = "phase"
+label = { en = "Phase", ru = "Фаза" }
 refresh_seconds = 600
 popup = "sky"
 
@@ -25,6 +26,7 @@ popup = "sky"
 # moon, for a popup.
 [[widget]]
 name = "details"
+label = { en = "Details", ru = "Подробности" }
 refresh_seconds = 600
 
 # Layouts refer to this popup as "moon.sky".

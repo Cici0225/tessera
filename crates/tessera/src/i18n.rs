@@ -525,6 +525,7 @@ const RUSSIAN: &[(&str, &str)] = &[
     ("Account", "Учётная запись"),
     ("Volume", "Громкость"),
     ("Quit", "Выйти"),
+    ("Quit Tessera", "Закрыть Tessera"),
     ("Restart Tessera", "Перезапустить Tessera"),
     ("Updating", "Обновление"),
     ("Settings", "Настройки"),

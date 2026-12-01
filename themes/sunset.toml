@@ -3,6 +3,7 @@
 # install it from the marketplace, or write `theme = "sunset"` at the top
 # of config.toml. Its wallpaper is registry/wallpapers/sunset.jpg.
 
+name = "Sunset"
 seed = "#ff9a4d"
 scheme = "dark"
 
