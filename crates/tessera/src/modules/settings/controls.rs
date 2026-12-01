@@ -1172,15 +1172,13 @@ impl Settings {
                 // A unit belongs to a number, not to what the empty field
                 // says instead.
                 let unit = { decl.unit.clone() }.filter(|unit| !unit.is_empty() && numbered);
-                // The field holds its text at its padding.
-                let padding = theme.spacing.medium * 2.;
+                let frame = TextField::frame_width(&theme);
                 let bounds = [decl.min, decl.max].into_iter().flatten();
                 let shows: Vec<SharedString> = { bounds.map(|bound| plain.shown_number(bound)) }
                     .chain([decl.placeholder_text(language)])
                     .map(SharedString::from)
                     .collect();
-                let room =
-                    stepper_room(&shows, px(NUMBER_WIDTH) - padding, &theme, window) + padding;
+                let room = stepper_room(&shows, px(NUMBER_WIDTH) - frame, &theme, window) + frame;
                 let stepper = div()
                     .flex_none()
                     .flex()
