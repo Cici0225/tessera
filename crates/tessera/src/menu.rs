@@ -118,6 +118,16 @@ impl MenuEntry {
         self
     }
 
+    /// The mark at the end of the entry: that it holds a further list, or
+    /// that it is what is chosen now.
+    fn trailing(&self) -> Option<&'static str> {
+        match (&self.deed, self.checked) {
+            (Deed::Open(_), _) => Some(ICON_MORE),
+            (_, true) => Some(ICON_CHECKED),
+            _ => None,
+        }
+    }
+
     /// Whether the entry is worth a line: a further list without entries
     /// is not.
     fn offered(&self) -> bool {
@@ -252,12 +262,7 @@ fn width_of(entries: &[MenuEntry], back: bool, cx: &App) -> f32 {
             Some(_) => size / px(1.) * PICTURE_SIZE,
             None => glyph(entry.glyph),
         };
-        let trailing = match (&entry.deed, entry.checked) {
-            (Deed::Open(_), _) => Some(ICON_MORE),
-            (_, true) => Some(ICON_CHECKED),
-            _ => None,
-        };
-        let ends = trailing
+        let ends = { entry.trailing() }
             .into_iter()
             .chain(entry.aside.as_ref().map(|(glyph, _)| *glyph));
         lead + gap
@@ -413,11 +418,7 @@ impl MenuView {
         }
         let state = self.rows[index].state(window);
         let deed = entry.map(|entry| entry.deed.clone());
-        let trailing = match (&deed, entry.is_some_and(|entry| entry.checked)) {
-            (Some(Deed::Open(_)), _) => Some(ICON_MORE),
-            (_, true) => Some(ICON_CHECKED),
-            _ => None,
-        };
+        let trailing = entry.and_then(MenuEntry::trailing);
         let row = row.bg(state_layer(theme, theme.colors.surface_container, state));
         let row = match deed {
             // What the entry does runs outside this view, which it may
