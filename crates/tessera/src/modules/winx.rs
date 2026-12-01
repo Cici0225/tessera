@@ -488,7 +488,7 @@ impl Render for WinxMenu {
                         .mx(theme.spacing.small)
                         .my(px(3.))
                         .h(px(1.))
-                        .bg(theme.colors.outline.opacity(0.4))
+                        .bg(theme.colors.outline_variant)
                         .into_any_element(),
                 );
             }

@@ -37,9 +37,6 @@ use crate::shell::Shell;
 use crate::theme::Theme;
 use crate::ui::{one_line, state_layer};
 
-/// The size of secondary text, as a share of the label size.
-const CAPTION_SHARE: f32 = 0.85;
-
 /// The most room the question below an offer takes.
 const QUESTION_ROOM: Pixels = px(160.);
 
@@ -601,7 +598,7 @@ impl Marketplace {
     /// The card of what is installed without a registry that offers it:
     /// its name and, for an extension, its widgets.
     fn render_other(other: &Installed, theme: &Theme, language: Language) -> AnyElement {
-        let caption_size = theme.typography.label_size * CAPTION_SHARE;
+        let caption_size = theme.typography.label_medium();
         let letter = other.id.chars().next().unwrap_or('?');
         let badge = div()
             .size(BADGE_SIZE)
@@ -1005,7 +1002,7 @@ impl Marketplace {
         let presence = row.presence.value(window);
         let question = row.question.value(window).max(0.);
         let states = row.buttons.each_mut().map(|button| button.state(window));
-        let caption_size = theme.typography.label_size * CAPTION_SHARE;
+        let caption_size = theme.typography.label_medium();
         let mut button = |slot: usize, choice: Choice| {
             Self::button(index, slot, choice, states[slot], &theme, cx)
         };
@@ -1305,7 +1302,7 @@ impl Render for Marketplace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = *cx.global::<Theme>();
         let language = Language::of(cx);
-        let caption_size = theme.typography.label_size * CAPTION_SHARE;
+        let caption_size = theme.typography.label_medium();
         let kind = self.kind;
         let others = self.others.iter().filter(|other| other.kind() == kind);
         let mut cards: Vec<AnyElement> = others

@@ -10,7 +10,7 @@ use gpui::{
     Styled, div, px,
 };
 
-use super::{icon, one_line, state_layer};
+use super::{DISABLED_OPACITY, icon, one_line, state_layer, state_layer_of};
 use crate::motion::{InteractionState, mix};
 use crate::theme::Theme;
 
@@ -19,12 +19,6 @@ pub const TILE_HEIGHT: Pixels = px(56.);
 
 /// How wide the button beside a tile is that unfolds its details.
 pub const TILE_MORE_WIDTH: Pixels = px(28.);
-
-/// The size of the note under the name of a tile.
-const NOTE_SIZE: Pixels = px(11.);
-
-/// How much of a tile shows while it cannot be used.
-const UNUSABLE_OPACITY: f32 = 0.45;
 
 /// A chevron pointing down, and one pointing up.
 const ICON_UNFOLD: &str = "\u{e70d}";
@@ -57,9 +51,9 @@ pub fn tile(
     let lit = lit.clamp(0., 1.);
     let colors = theme.colors;
     let ground = mix(colors.surface_container_highest, colors.primary, lit);
-    let ink = mix(colors.on_surface, colors.surface_container, lit);
+    let ink = mix(colors.on_surface, colors.on_primary, lit);
     let ground = match face.usable {
-        true => state_layer(theme, ground, state),
+        true => state_layer_of(ground, ink, state),
         false => ground,
     };
     let note_ink = mix(colors.on_surface_variant, ink, lit);
@@ -75,7 +69,7 @@ pub fn tile(
         .rounded(theme.shape.medium)
         .bg(ground)
         .text_color(ink)
-        .opacity(if face.usable { 1. } else { UNUSABLE_OPACITY })
+        .opacity(if face.usable { 1. } else { DISABLED_OPACITY })
         .child(icon(theme, face.glyph).flex_none())
         .child(
             div()
@@ -93,7 +87,7 @@ pub fn tile(
                 .child(
                     div()
                         .min_w_0()
-                        .text_size(NOTE_SIZE)
+                        .text_size(theme.typography.label_small())
                         .text_color(note_ink)
                         .child(one_line(face.note.clone())),
                 ),
@@ -125,5 +119,5 @@ pub fn tile_more(
         .rounded(theme.shape.medium)
         .bg(state_layer(theme, ground, state))
         .text_color(colors.on_surface_variant)
-        .child(icon(theme, glyph).text_size(NOTE_SIZE))
+        .child(icon(theme, glyph).text_size(theme.typography.label_small()))
 }

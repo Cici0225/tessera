@@ -50,7 +50,7 @@ use crate::platform::{
 use crate::platform::{FileProperty, Overlays, PropertyValue, RecycleBin};
 use crate::popup::PopupAnchor;
 use crate::theme::Theme;
-use crate::ui::{icon, one_line};
+use crate::ui::{InstantStates, icon, one_line};
 
 use super::sidebar::ICON_HOME;
 
@@ -2093,14 +2093,14 @@ pub fn used_share(total: Option<u64>, free: Option<u64>) -> Option<f32> {
 /// A bar of how full a drive is, red when it is nearly full.
 pub fn fill_bar(theme: &Theme, share: Option<f32>, height: f32) -> gpui::Div {
     let color = match share {
-        Some(share) if share > 0.9 => gpui::rgb(0xe5534b).into(),
+        Some(share) if share > 0.9 => theme.colors.error,
         _ => theme.colors.primary,
     };
     div()
         .h(px(height))
         .w_full()
         .rounded(px(height / 2.))
-        .bg(theme.colors.outline.opacity(0.3))
+        .bg(theme.colors.secondary_container)
         .children(share.map(|share| {
             div()
                 .h_full()
@@ -2133,7 +2133,7 @@ impl FolderPane {
             .h(px(28.))
             .rounded(theme.shape.small)
             .cursor_pointer()
-            .hover(|style| style.bg(theme.colors.surface_container_highest))
+            .instant_states(gpui::transparent_black(), theme.colors.on_surface)
             .child(icon(theme, ICON_COMPUTER))
             .child(language.say("This PC"))
             .on_click(cx.listener(|this, _, window, cx| {
@@ -2170,7 +2170,7 @@ impl FolderPane {
                         .items_center()
                         .rounded(theme.shape.small)
                         .cursor_pointer()
-                        .hover(|style| style.bg(theme.colors.surface_container_highest))
+                        .instant_states(gpui::transparent_black(), theme.colors.on_surface)
                         .child(name)
                         .on_click(cx.listener(move |this, _, window, cx| {
                             cx.stop_propagation();
@@ -2310,7 +2310,7 @@ impl FolderPane {
                 .size(size)
                 .flex_none()
                 .rounded(theme.shape.small)
-                .bg(theme.colors.outline.opacity(0.3))
+                .bg(theme.colors.surface_container_highest)
                 .into_any_element(),
         };
         let arrow = { cx.try_global::<LinkArrow>() }.and_then(|arrow| arrow.0.clone());
@@ -2388,7 +2388,10 @@ impl FolderPane {
                 .rounded(theme.shape.large)
                 .bg(theme.colors.surface_container_highest.opacity(0.7))
                 .cursor_pointer()
-                .hover(|style| style.bg(theme.colors.secondary_container))
+                .instant_states(
+                    theme.colors.surface_container_highest.opacity(0.7),
+                    theme.colors.on_surface,
+                )
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(|this, _, window, cx| this.take_focus(window, cx)),
@@ -2414,7 +2417,7 @@ impl FolderPane {
                         .child(fill_bar(theme, share, 6.))
                         .child(
                             div()
-                                .text_size(theme.typography.label_size * 0.85)
+                                .text_size(theme.typography.label_medium())
                                 .text_color(theme.colors.on_surface_variant)
                                 .child(free),
                         ),
@@ -2459,12 +2462,12 @@ impl FolderPane {
             .gap(theme.spacing.small)
             .pb(px(4.))
             .border_b_1()
-            .border_color(theme.colors.outline.opacity(0.25))
+            .border_color(theme.colors.outline_variant)
             .text_size(theme.typography.label_size)
             .child(div().text_color(theme.colors.primary).child(label))
             .child(
                 div()
-                    .text_size(theme.typography.label_size * 0.85)
+                    .text_size(theme.typography.label_medium())
                     .text_color(theme.colors.on_surface_variant)
                     .child(format!("({count})")),
             )
@@ -2499,7 +2502,7 @@ impl FolderPane {
             .when(entry.hidden, |item| item.opacity(0.6))
             .when(chosen, |item| item.bg(theme.colors.secondary_container))
             .when(!chosen, |item| {
-                item.hover(|style| style.bg(theme.colors.surface_container_highest))
+                item.instant_states(gpui::transparent_black(), theme.colors.on_surface)
             })
             .when(entry.folder, |item| {
                 item.relative()
@@ -2543,7 +2546,7 @@ impl FolderPane {
         let item = self.item_box(position, &entry, theme, cx);
         let picture = self.entry_icon(&entry, px(shape.icon), priority, theme, cx);
         let dim = theme.colors.on_surface_variant;
-        let small = theme.typography.label_size * 0.85;
+        let small = theme.typography.label_medium();
         let item = match self.look {
             Look::Details => {
                 let columns = self.shown_columns();
@@ -2753,7 +2756,7 @@ impl FolderPane {
                 .flex_none()
                 .p(theme.spacing.small)
                 .border_b_1()
-                .border_color(theme.colors.outline.opacity(0.25))
+                .border_color(theme.colors.outline_variant)
                 .child(field)
                 .into_any_element(),
         )

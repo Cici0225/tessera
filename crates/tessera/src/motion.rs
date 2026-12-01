@@ -23,7 +23,7 @@ const MAX_GAP: Duration = Duration::from_millis(64);
 
 /// How much the springs of the shell move, as the performance mode
 /// decides: fully, less, or not at all.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Calm {
     /// Every spring moves as its theme says.
     #[default]

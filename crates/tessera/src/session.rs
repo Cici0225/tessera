@@ -917,7 +917,7 @@ impl Render for ShellPanel {
             && shell_mode();
         let small = |text: SharedString| {
             div()
-                .text_size(px(12.))
+                .text_size(theme.typography.label_medium())
                 .text_color(colors.on_surface_variant)
                 .child(text)
         };
@@ -943,8 +943,8 @@ impl Render for ShellPanel {
             .children(keys.then(|| small(language.say("Ctrl+Win+Alt+E starts Task Manager and hands the session to Explorer; Ctrl+Win+Alt+R starts Tessera again.").into())))
             .children(self.failure.clone().map(|failure| {
                 div()
-                    .text_size(px(12.))
-                    .text_color(colors.primary)
+                    .text_size(theme.typography.label_medium())
+                    .text_color(colors.error)
                     .child(SharedString::from(failure))
             }))
             .child(

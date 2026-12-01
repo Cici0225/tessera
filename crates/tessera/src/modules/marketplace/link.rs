@@ -359,7 +359,7 @@ impl Render for InstallPrompt {
         let theme = *cx.global::<Theme>();
         let language = Language::of(cx);
         let say = |text| language.say(text);
-        let caption_size = theme.typography.label_size * super::CAPTION_SHARE;
+        let caption_size = theme.typography.label_medium();
         let caption = |text: SharedString| {
             div()
                 .text_size(caption_size)

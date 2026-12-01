@@ -34,7 +34,7 @@ use crate::platform::{
 };
 use crate::popup::PopupAnchor;
 use crate::theme::Theme;
-use crate::ui::{icon, one_line, place_look};
+use crate::ui::{InstantStates, icon, one_line, place_look};
 
 /// How wide the side is, in logical pixels.
 pub const SIDEBAR_WIDTH: f32 = 230.;
@@ -600,7 +600,7 @@ impl Sidebar {
                                 .items_end()
                                 .pb(theme.spacing.tiny)
                                 .px(theme.spacing.medium)
-                                .text_size(theme.typography.label_size * 0.85)
+                                .text_size(theme.typography.label_medium())
                                 .text_color(theme.colors.on_surface_variant)
                                 .child(language.say(text))
                                 .into_any_element(),
@@ -621,7 +621,7 @@ impl Sidebar {
                 let toggled = address.clone();
                 let chevron = div()
                     .id(("files-side-chevron", index))
-                    .size(px(18.))
+                    .size(px(24.))
                     .flex_none()
                     .flex()
                     .items_center()
@@ -632,7 +632,7 @@ impl Sidebar {
                     .text_color(theme.colors.on_surface_variant)
                     .when(node.opens, |chevron| {
                         chevron
-                            .hover(|style| style.bg(theme.colors.surface_container_highest))
+                            .instant_states(gpui::transparent_black(), theme.colors.on_surface)
                             .on_mouse_down(
                                 MouseButton::Left,
                                 cx.listener(move |this, _, _, cx| {
@@ -657,7 +657,7 @@ impl Sidebar {
                     .relative()
                     .when(lit, |item| item.bg(theme.colors.secondary_container))
                     .when(!lit, |item| {
-                        item.hover(|style| style.bg(theme.colors.surface_container_highest))
+                        item.instant_states(gpui::transparent_black(), theme.colors.on_surface)
                     })
                     .when(over, |item| {
                         item.bg(theme.colors.primary.opacity(0.2))

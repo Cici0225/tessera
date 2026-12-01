@@ -25,7 +25,7 @@ use crate::i18n::Language;
 use crate::icons::AppIcons;
 use crate::platform::{FileProperty, Properties, PropertyEdit, PropertyValue};
 use crate::theme::Theme;
-use crate::ui::{icon, one_line};
+use crate::ui::{InstantStates, icon, one_line};
 
 /// How wide the pane is, in logical pixels.
 pub const DETAILS_WIDTH: f32 = 300.;
@@ -392,7 +392,7 @@ impl Render for DetailsPane {
                 .into_any_element();
         };
         let dim = theme.colors.on_surface_variant;
-        let small = theme.typography.label_size * 0.85;
+        let small = theme.typography.label_medium();
         let row = |label: &'static str, value: AnyElement| {
             div()
                 .flex()
@@ -449,7 +449,7 @@ impl Render for DetailsPane {
                 .rounded(theme.shape.medium)
                 .cursor_pointer()
                 .bg(theme.colors.secondary_container)
-                .hover(|style| style.bg(theme.colors.surface_container_highest))
+                .instant_states(theme.colors.secondary_container, theme.colors.on_surface)
                 .when(self.saving, |button| button.opacity(0.6))
                 .child(language.say("Save"))
                 .on_click(cx.listener(|this, _, _, cx| this.save(cx)))
@@ -457,14 +457,14 @@ impl Render for DetailsPane {
         let problem = self.problem.clone().map(|problem| {
             div()
                 .text_size(small)
-                .text_color(gpui::rgb(0xe5534b))
+                .text_color(theme.colors.error)
                 .child(problem)
         });
         frame
             .child(self.render_picture(&entry, window, cx))
             .child(
                 div()
-                    .text_size(theme.typography.label_size * 1.1)
+                    .text_size(theme.typography.title_medium())
                     .child(one_line(entry.display.clone())),
             )
             .child(

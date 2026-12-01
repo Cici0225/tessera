@@ -44,7 +44,7 @@ use crate::platform::{DisplayOutput, DisplaySetup, Rotation, VideoMode, hertz_te
 use crate::runners::fill;
 use crate::shell::Shell;
 use crate::theme::Theme;
-use crate::ui::{choice_button, list_title, one_line, switch};
+use crate::ui::{DISABLED_OPACITY, choice_button, list_title, one_line, switch};
 
 /// The name of the popup, of its widget and of the action that opens it.
 const NAME: &str = "display-settings";
@@ -946,7 +946,7 @@ impl DisplaySettings {
                 )
                 .child(
                     div()
-                        .text_size(px(11.))
+                        .text_size(theme.typography.label_small())
                         .child(SharedString::from(format!("{width} × {height}"))),
                 )
                 .on_mouse_down(
@@ -1154,7 +1154,7 @@ impl DisplaySettings {
         let theme = *cx.global::<Theme>();
         let state = self.feedback.state((key, 0), window);
         let element = choice_button(&theme, label, prominent, state)
-            .opacity(if usable { 1. } else { 0.5 })
+            .opacity(if usable { 1. } else { DISABLED_OPACITY })
             .id(key);
         if !usable {
             return element;

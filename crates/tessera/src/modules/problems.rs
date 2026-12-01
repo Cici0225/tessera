@@ -183,7 +183,7 @@ impl List {
             .bg(theme.colors.surface_container_highest)
             .child(
                 div()
-                    .text_size(px(11.))
+                    .text_size(theme.typography.label_small())
                     .text_color(theme.colors.on_surface_variant)
                     .child(SharedString::from(format!(
                         "{}{}",

@@ -31,7 +31,7 @@ use crate::popup::Popups;
 use crate::runners::{Command, History, completions, fill};
 use crate::shell::Shell;
 use crate::theme::Theme;
-use crate::ui::{icon, one_line};
+use crate::ui::{InstantStates, icon, one_line};
 
 /// The name of the popup and of the action that opens it.
 const POPUP: &str = "run";
@@ -442,7 +442,7 @@ impl RunDialog {
                     .gap(theme.spacing.small)
                     .rounded(theme.shape.medium)
                     .bg(background)
-                    .hover(|style| style.bg(theme.colors.surface_container_highest))
+                    .instant_states(background, theme.colors.on_surface)
                     .child(icon(theme, glyph).text_color(theme.colors.on_surface_variant))
                     .child(
                         div()
@@ -504,7 +504,7 @@ fn button(
         .bg(background)
         .text_color(theme.colors.on_surface)
         .text_size(theme.typography.label_size)
-        .hover(|style| style.opacity(0.85))
+        .instant_states(background, theme.colors.on_surface)
         .child(label)
 }
 

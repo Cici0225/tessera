@@ -29,7 +29,7 @@ use crate::popup::{
 };
 use crate::theme::{Motion, Theme};
 use crate::tip::Tips;
-use crate::ui::{icon, one_line, release_hover, state_layer};
+use crate::ui::{DISABLED_OPACITY, icon, one_line, release_hover, state_layer};
 
 /// How long the pointer rests before a preview opens.
 const OPEN_DELAY: Duration = Duration::from_millis(400);
@@ -734,7 +734,7 @@ impl PreviewView {
                 .justify_center()
                 .rounded(theme.shape.small)
                 .bg(state_layer(theme, background, state))
-                .opacity(if enabled { 1. } else { 0.4 })
+                .opacity(if enabled { 1. } else { DISABLED_OPACITY })
                 .child(face)
                 .on_hover(move |hovered, window, cx| {
                     if !*hovered {

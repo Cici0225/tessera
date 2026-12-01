@@ -272,10 +272,10 @@ impl FolderPane {
             .gap(theme.spacing.small)
             .mx(theme.spacing.small)
             .px(theme.spacing.small)
-            .text_size(theme.typography.label_size * 0.85)
+            .text_size(theme.typography.label_medium())
             .text_color(theme.colors.on_surface_variant)
             .border_b_1()
-            .border_color(theme.colors.outline.opacity(0.25))
+            .border_color(theme.colors.outline_variant)
             .child(div().w(px(icon_room)).flex_none())
             .children(headings)
             .on_mouse_down(
@@ -322,8 +322,8 @@ impl FolderPane {
                 return div().into_any_element();
             };
             let color = match state {
-                CloudState::OnlineOnly => theme.colors.primary,
-                _ => gpui::rgb(0x3fb950).into(),
+                CloudState::OnlineOnly => theme.colors.on_surface_variant,
+                _ => theme.colors.primary,
             };
             return div()
                 .flex()

@@ -32,7 +32,7 @@ use crate::module::{Module, WidgetRegistry};
 use crate::motion::{Interaction, Spring, mix};
 use crate::platform::{Media, MediaCommand, NowPlaying, Position, Repeat, SessionInfo, SessionKey};
 use crate::theme::Theme;
-use crate::ui::{icon, one_line, pill, state_layer, wave_bar};
+use crate::ui::{DISABLED_OPACITY, icon, one_line, pill, state_layer, state_layer_of, wave_bar};
 
 use super::sound::{VolumeChange, WHEEL_STEP, Wheel, wheel_step};
 
@@ -48,18 +48,12 @@ const COVER_READS: u8 = 4;
 const COVER_SIZE: Pixels = px(44.);
 const COVER_SOURCE: u32 = 96;
 
-/// The size of the times beside the line that shows the position.
-const TIME_SIZE: Pixels = px(11.);
-
 /// How wide the readout gets unless the layout says otherwise.
 const READOUT_WIDTH: f32 = 260.;
 
 /// The size of a button, and how much wider the middle one is.
 const BUTTON_SIZE: Pixels = px(40.);
 const TOGGLE_WIDTH: Pixels = px(64.);
-
-/// How much of its color a button keeps when its command is not accepted.
-const DISABLED_OPACITY: f32 = 0.38;
 
 const ICON_NOTE: &str = "\u{ec4f}";
 const ICON_PREVIOUS: &str = "\u{e892}";
@@ -632,7 +626,7 @@ impl Controls {
         let time = |seconds| {
             div()
                 .flex_none()
-                .text_size(TIME_SIZE)
+                .text_size(theme.typography.label_small())
                 .text_color(theme.colors.on_surface_variant)
                 .child(SharedString::from(clock_time(seconds)))
         };
@@ -753,7 +747,7 @@ impl Controls {
                 .rounded(theme.shape.full)
                 .bg(state_layer(theme, ground, state))
                 .text_color(text)
-                .text_size(TIME_SIZE)
+                .text_size(theme.typography.label_small())
                 .child(icon(theme, glyph).flex_none())
                 .child(div().min_w_0().child(one_line(chip_label(&session))));
             let key = session.key;
@@ -830,7 +824,7 @@ impl Controls {
             .justify_center()
             .rounded(radius.max(px(0.)))
             .text_color(color)
-            .bg(state_layer(&theme, base, state))
+            .bg(state_layer_of(base, color, state))
             .opacity(if enabled { 1. } else { DISABLED_OPACITY })
             .child(icon(&theme, glyph));
         let button = if enabled {

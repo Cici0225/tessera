@@ -32,7 +32,7 @@ use crate::popup::{PopupAnchor, Popups};
 use crate::shell::Shell;
 use crate::surface::bar_theme;
 use crate::theme::{Ground, Theme};
-use crate::ui::{HOVER_LAYER, PRESS_LAYER, centered_row, icon};
+use crate::ui::{centered_row, icon, layer_share};
 
 /// How much the width of a slot changes before the row is laid out anew.
 const FIT_SLACK: Pixels = px(0.5);
@@ -58,7 +58,7 @@ fn lead_of(wide: [Pixels; 3], room: Pixels, gap: Pixels) -> Option<Pixels> {
 
 /// The smallest a widget is while the widgets are arranged, so that one
 /// that shows nothing at the moment can still be taken.
-const HANDLE_MIN: Pixels = px(20.);
+const HANDLE_MIN: Pixels = px(24.);
 /// The size of the button that adds a widget to a slot.
 const ADD_SIZE: Pixels = px(22.);
 /// How wide the line is that shows where a dragged widget would go, and
@@ -190,7 +190,7 @@ impl Ghost {
             .bg(color)
             .font_family(theme.typography.family)
             .text_size(theme.typography.label_size)
-            .text_color(theme.colors.surface_container)
+            .text_color(theme.colors.on_primary)
             .whitespace_nowrap()
             .children(
                 discarding
@@ -543,7 +543,7 @@ impl Panel {
                 .into_any_element();
         };
         let state = placed.interaction.state(window);
-        let layer = HOVER_LAYER * state.hover + PRESS_LAYER * state.press.clamp(0., 1.);
+        let layer = layer_share(state);
         let button = div()
             .id(("panel-widget", slot * 1000 + index))
             .relative()
@@ -770,7 +770,7 @@ impl Panel {
             .cursor_pointer()
             .opacity(chrome.clamp(0., 1.))
             .text_size(theme.typography.label_size)
-            .text_color(theme.colors.surface_container)
+            .text_color(theme.colors.on_primary)
             .whitespace_nowrap()
             .on_click(|_, _, cx| Arranging::set(false, cx))
             .child(icon(theme, ICON_DONE).text_size(theme.typography.label_size))

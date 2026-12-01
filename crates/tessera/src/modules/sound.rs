@@ -61,9 +61,6 @@ const ROW_TRAVEL: f32 = 8.;
 /// row shows that there are more.
 const DEVICES_SEEN: f32 = 2.5;
 
-/// The size of the name over the slider of a program.
-const NAME_SIZE: f32 = 11.;
-
 /// How high a row is that leads to the settings.
 const SLIM_ROW: f32 = 40.;
 
@@ -850,7 +847,7 @@ impl Render for LevelControl {
                 div()
                     .min_w_0()
                     .px(theme.spacing.small)
-                    .text_size(px(NAME_SIZE))
+                    .text_size(theme.typography.label_small())
                     .text_color(theme.colors.on_surface_variant)
                     .child(one_line(title)),
             )

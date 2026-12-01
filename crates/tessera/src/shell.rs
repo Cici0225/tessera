@@ -398,8 +398,10 @@ impl Shell {
                     break;
                 };
                 // Colors that follow the accent color of Windows are
-                // derived again when it changes.
+                // derived again when it changes; so is how much things
+                // move, which follows its animation effects.
                 let stale = cx.update(|cx| {
+                    crate::performance::Performance::follow_windows(cx);
                     let stale = cx.global::<Theme>().is_stale();
                     if stale {
                         let config = &cx.global::<Self>().config;

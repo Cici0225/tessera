@@ -387,7 +387,7 @@ impl PreviewPane {
         )
         .size_full()
         .font_family(MONOSPACE)
-        .text_size(px(12.))
+        .text_size(theme.typography.label_medium())
         .into_any_element()
     }
 }
@@ -428,7 +428,7 @@ impl Render for PreviewPane {
                     div()
                         .flex_none()
                         .pt(theme.spacing.tiny)
-                        .text_size(theme.typography.label_size * 0.85)
+                        .text_size(theme.typography.label_medium())
                         .text_color(theme.colors.on_surface_variant)
                         .child(language.say("Only the beginning of the file is shown"))
                 });

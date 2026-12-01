@@ -23,7 +23,7 @@ use crate::field::TextField;
 use crate::i18n::Language;
 use crate::platform::rename_new;
 use crate::theme::Theme;
-use crate::ui::one_line;
+use crate::ui::{DISABLED_OPACITY, InstantStates, one_line};
 
 /// How many new names the dialog shows; the rest are renamed alike.
 const PREVIEW_ROWS: usize = 200;
@@ -317,7 +317,7 @@ impl BatchRename {
         language: Language,
     ) -> gpui::Stateful<gpui::Div> {
         let (back, fore) = match strong {
-            true => (theme.colors.primary, theme.colors.surface_container),
+            true => (theme.colors.primary, theme.colors.on_primary),
             false => (
                 theme.colors.surface_container_highest,
                 theme.colors.on_surface,
@@ -333,9 +333,9 @@ impl BatchRename {
             .bg(back)
             .text_color(fore)
             .text_size(theme.typography.label_size)
-            .when(!enabled, |button| button.opacity(0.5))
+            .when(!enabled, |button| button.opacity(DISABLED_OPACITY))
             .when(enabled, |button| {
-                button.cursor_pointer().hover(|style| style.opacity(0.9))
+                button.cursor_pointer().instant_states(back, fore)
             })
             .child(language.say(label))
     }
@@ -345,7 +345,7 @@ impl BatchRename {
         let rows: Vec<AnyElement> = match &self.planned {
             Err(conflict) => vec![
                 div()
-                    .text_color(gpui::rgb(0xe5534b))
+                    .text_color(theme.colors.error)
                     .child(conflict.said(language))
                     .into_any_element(),
             ],
@@ -404,7 +404,7 @@ impl Render for BatchRename {
         let count = self.paths.len();
         let label = |text: &'static str| {
             div()
-                .text_size(theme.typography.label_size * 0.85)
+                .text_size(theme.typography.label_medium())
                 .text_color(theme.colors.on_surface_variant)
                 .child(language.say(text))
         };
@@ -418,12 +418,12 @@ impl Render for BatchRename {
             .rounded(theme.shape.large)
             .bg(theme.colors.surface_container)
             .border_1()
-            .border_color(theme.colors.outline.opacity(0.3))
+            .border_color(theme.colors.outline_variant)
             .shadow_lg()
             .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(
                 div()
-                    .text_size(theme.typography.label_size * 1.25)
+                    .text_size(theme.typography.title_medium())
                     .child(format!("{} ({count})", language.say("Rename"))),
             )
             .child(label("New name, # for the number"))

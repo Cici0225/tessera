@@ -47,9 +47,6 @@ const COLLAPSED: usize = 2;
 /// lines, so its notification can be unrolled.
 const LONG_TEXT: usize = 80;
 
-/// The size of captions, as a share of the label size.
-const CAPTION_SHARE: f32 = 0.85;
-
 /// The side of the logo of an application in the list.
 const LOGO: Pixels = px(20.);
 
@@ -212,7 +209,7 @@ fn mark(app_id: &str, side: Pixels, theme: &Theme, cx: &gpui::App) -> AnyElement
 
 /// A small round button with `glyph`.
 fn round_button(theme: &Theme, glyph: &'static str, ground: gpui::Hsla) -> gpui::Div {
-    let caption_size = theme.typography.label_size * CAPTION_SHARE;
+    let caption_size = theme.typography.label_medium();
     icon(theme, glyph)
         .size(theme.typography.icon_size + theme.spacing.small)
         .flex_none()
@@ -403,7 +400,7 @@ impl NotificationList {
         let entry = &item.entry;
         let key = entry.key;
         let language = Language::of(cx);
-        let caption_size = theme.typography.label_size * CAPTION_SHARE;
+        let caption_size = theme.typography.label_medium();
         let ground = theme.colors.surface_container_highest;
 
         let dismiss = round_button(
@@ -618,7 +615,7 @@ impl NotificationList {
                     .items_center()
                     .justify_center()
                     .rounded(theme.shape.full)
-                    .text_size(theme.typography.label_size * CAPTION_SHARE)
+                    .text_size(theme.typography.label_medium())
                     .text_color(theme.colors.on_surface)
                     .bg(state_layer(
                         &theme,
@@ -738,7 +735,7 @@ impl Render for NotificationList {
                 .flex_none()
                 .pb(theme.spacing.small)
                 .px(theme.spacing.tiny)
-                .text_size(theme.typography.label_size * CAPTION_SHARE)
+                .text_size(theme.typography.label_medium())
                 .text_color(theme.colors.on_surface_variant)
                 .child(one_line(format!(
                     "{} · {}",
@@ -930,7 +927,7 @@ impl Render for Focus {
                     )
                     .child(
                         div()
-                            .text_size(theme.typography.label_size * CAPTION_SHARE)
+                            .text_size(theme.typography.label_medium())
                             .text_color(theme.colors.on_surface_variant)
                             .child(one_line(note)),
                     ),

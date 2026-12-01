@@ -37,7 +37,7 @@ use crate::platform::QuickAccess;
 use crate::platform::{DropEvent, DropTarget, DropZone, DropZones};
 use crate::popup::PopupAnchor;
 use crate::theme::Theme;
-use crate::ui::{icon, logo, one_line};
+use crate::ui::{DISABLED_OPACITY, InstantStates, icon, logo, one_line};
 
 /// Measures of the window, in logical pixels.
 const TITLE_HEIGHT: f32 = 40.;
@@ -46,6 +46,10 @@ const STATUS_HEIGHT: f32 = 28.;
 const CAPTION_BUTTON_WIDTH: f32 = 46.;
 const TAB_WIDTH: f32 = 190.;
 const DIVIDER_WIDTH: f32 = 6.;
+
+/// The field of the close button of a window under the pointer, with a
+/// white glyph, as Windows draws it whatever the theme.
+const CLOSE_HOVER: u32 = 0xc42b1c;
 
 /// Characters of the icon font.
 const ICON_BACK: &str = "\u{e72b}";
@@ -848,7 +852,7 @@ pub fn tool_button(
 ) -> gpui::Stateful<gpui::Div> {
     let color = match enabled {
         true => theme.colors.on_surface,
-        false => theme.colors.on_surface_variant.opacity(0.45),
+        false => theme.colors.on_surface.opacity(DISABLED_OPACITY),
     };
     div()
         .id(id)
@@ -862,7 +866,7 @@ pub fn tool_button(
         .when(enabled, |button| {
             button
                 .cursor_pointer()
-                .hover(|style| style.bg(theme.colors.surface_container_highest))
+                .instant_states(gpui::transparent_black(), color)
         })
         .child(icon(theme, glyph))
 }
@@ -885,7 +889,7 @@ impl FilesView {
         };
         let close = div()
             .id(("files-tab-close", index))
-            .size(px(20.))
+            .size(px(24.))
             .flex_none()
             .flex()
             .items_center()
@@ -894,7 +898,7 @@ impl FilesView {
             .font_family(theme.typography.icon_family)
             .text_size(px(9.))
             .text_color(theme.colors.on_surface_variant)
-            .hover(|style| style.bg(theme.colors.surface_container_highest))
+            .instant_states(gpui::transparent_black(), theme.colors.on_surface)
             .child(ICON_CLOSE)
             .on_click(cx.listener(move |this, _, window, cx| {
                 cx.stop_propagation();
@@ -919,7 +923,7 @@ impl FilesView {
                 tab.bg(theme.colors.surface_container_highest.opacity(0.8))
             })
             .when(!front, |tab| {
-                tab.hover(|style| style.bg(theme.colors.surface_container_highest.opacity(0.4)))
+                tab.instant_states(gpui::transparent_black(), theme.colors.on_surface)
             })
             .when(tab.is_split(), |tab| {
                 tab.child(
@@ -959,9 +963,12 @@ impl FilesView {
     fn render_title(&self, theme: &Theme, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let caption =
             |id: &'static str, glyph: &'static str, area: WindowControlArea, close: bool| {
-                let hover: Hsla = match close {
-                    true => gpui::rgb(0xc42b1c).into(),
-                    false => theme.colors.surface_container_highest,
+                let (hover, hover_glyph): (Hsla, Hsla) = match close {
+                    true => (gpui::rgb(CLOSE_HOVER).into(), gpui::white()),
+                    false => (
+                        theme.colors.surface_container_highest,
+                        theme.colors.on_surface,
+                    ),
                 };
                 div()
                     .id(id)
@@ -973,7 +980,7 @@ impl FilesView {
                     .text_size(px(10.))
                     .font_family(theme.typography.icon_family)
                     .text_color(theme.colors.on_surface)
-                    .hover(move |style| style.bg(hover))
+                    .hover(move |style| style.bg(hover).text_color(hover_glyph))
                     .window_control_area(area)
                     .child(glyph)
             };
@@ -1244,7 +1251,7 @@ impl FilesView {
             .items_center()
             .gap(theme.spacing.medium)
             .px(theme.spacing.medium)
-            .text_size(theme.typography.label_size * 0.85)
+            .text_size(theme.typography.label_medium())
             .text_color(theme.colors.on_surface_variant)
             .child(div().flex_1().min_w_0().child(one_line(text)))
             .children(space)

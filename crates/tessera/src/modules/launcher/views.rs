@@ -19,7 +19,7 @@ use gpui::{
 use crate::i18n::Language;
 use crate::platform::{Shortcut, app_id_in};
 use crate::theme::Theme;
-use crate::ui::one_line;
+use crate::ui::{InstantStates, one_line};
 
 /// How wide the rail of the categories is, and how high a tab is.
 pub const RAIL_WIDTH: Pixels = px(176.);
@@ -193,7 +193,7 @@ pub fn render_tabs<V: 'static>(
                 .bg(ground)
                 .text_color(text)
                 .text_size(theme.typography.label_size)
-                .hover(|style| style.bg(theme.colors.surface_container_highest))
+                .instant_states(ground, text)
                 .child(language.say(view.label()))
                 .on_click(cx.listener(move |this, _, _, cx| choose(this, view, cx)))
                 .into_any_element()
@@ -233,7 +233,7 @@ pub fn render_rail<V: 'static>(
                 .items_center()
                 .rounded(theme.shape.medium)
                 .bg(ground)
-                .hover(|style| style.bg(theme.colors.surface_container_highest))
+                .instant_states(ground, theme.colors.on_surface)
                 .child(one_line(group.label(language)))
                 .on_click(cx.listener(move |this, _, _, cx| choose(this, index, cx)))
                 .into_any_element()

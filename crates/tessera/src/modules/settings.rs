@@ -14,9 +14,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use gpui::{
-    AnyElement, AnyView, AppContext, Context, CursorStyle, Div, FontWeight, InteractiveElement,
-    IntoElement, ParentElement, Pixels, Render, SharedString, Stateful, StatefulInteractiveElement,
-    Styled, Window, div, img, px, transparent_black,
+    AnyElement, AnyView, AppContext, Context, CursorStyle, Div, FocusHandle, FontWeight,
+    InteractiveElement, IntoElement, ParentElement, Pixels, Render, SharedString, Stateful,
+    StatefulInteractiveElement, Styled, Subscription, Window, div, img, px, transparent_black,
 };
 
 use crate::config::edit::{CardLength, ConfigFile, DEEDS, LAYOUTS, Place, Slot};
@@ -37,17 +37,20 @@ use crate::shell::Shell;
 use crate::theme::WALLPAPER_THEME;
 use crate::theme::{ACCENT_THEME, Theme};
 use crate::tiling::TileLayout;
+use crate::ui::focus::{self, KeyboardStop, Stops};
 use crate::ui::{icon, state_layer, switch};
 use controls::{DeclaredState, Deed, Owner, RowKey};
 
 /// The directory of the configuration directory that holds theme files.
 const THEMES_DIRECTORY: &str = "themes";
 
-/// The height of a chip and the side of the round buttons in it.
+/// The height of a chip.
 const CHIP_HEIGHT: Pixels = px(28.);
-const SMALL_BUTTON: Pixels = px(20.);
-/// The size of the name of a group of widgets, as a share of the label size.
-const CAPTION_SHARE: f32 = 0.86;
+/// The side of a round button in a chip or row, the least a pointer
+/// target is given.
+const SMALL_BUTTON: Pixels = px(24.);
+/// The side of a picture or a color shown in a chip or row.
+const CHIP_MARK: Pixels = px(20.);
 
 /// How much of the content color a chip that holds buttons has, to stand
 /// out from its card.
@@ -957,7 +960,7 @@ impl Render for Lifted {
             .bg(theme.colors.primary)
             .font_family(theme.typography.family)
             .text_size(theme.typography.label_size)
-            .text_color(theme.colors.surface_container)
+            .text_color(theme.colors.on_primary)
             .whitespace_nowrap()
             .child(self.title.clone())
     }
@@ -1085,6 +1088,17 @@ pub struct Settings {
     /// 1 while that list is open, 0 while it is closed.
     key_list: Spring,
     interactions: HashMap<Control, Interaction>,
+    /// What has the keyboard when no control has it, so that Tab reaches
+    /// the controls: when the settings are first shown in a window where
+    /// nothing has it, and when the control that had it is gone, as a
+    /// list closes or a row is removed.
+    focus: FocusHandle,
+    /// Gives it back once the control that had it is gone; made when the
+    /// settings are first shown.
+    _focus_lost: Option<Subscription>,
+    /// The focus of each control. They are kept when the file changes, so
+    /// that a control pressed with the keyboard keeps the focus.
+    stops: Stops<Control>,
     /// The programs that start with the session, read when first shown.
     startup: Option<AnyView>,
     /// What extensions and themes declare can be set, and their controls.
@@ -1122,6 +1136,9 @@ impl Settings {
             picking: None,
             key_list: Spring::new(motion.spatial_fast, 0.),
             interactions: HashMap::new(),
+            focus: cx.focus_handle(),
+            _focus_lost: None,
+            stops: Stops::default(),
             startup: None,
             declared: DeclaredState::new(),
         };
@@ -1544,7 +1561,8 @@ impl Settings {
             }
         };
         let action = control.clone();
-        let button = button.on_click(cx.listener(move |this, _, _, cx| this.act(&action, cx)));
+        let button = { button.keyboard_stop(&self.stops.of(control.clone(), cx), window, cx) }
+            .on_click(cx.listener(move |this, _, _, cx| this.act(&action, cx)));
         Interaction::track(button, cx, move |this: &mut Self| {
             this.interactions.get_mut(&control)
         })
@@ -1718,7 +1736,7 @@ impl Settings {
         let held = wrap(&theme).min_h(CHIP_HEIGHT).children(pills);
         let caption = div()
             .flex()
-            .text_size(theme.typography.label_size * CAPTION_SHARE)
+            .text_size(theme.typography.label_medium())
             .text_color(mix(
                 theme.colors.on_surface_variant,
                 theme.colors.primary,
@@ -1878,7 +1896,7 @@ impl Settings {
                 .flex()
                 .flex_col()
                 .gap(theme.spacing.tiny)
-                .child(note(&theme, title).text_size(theme.typography.label_size * CAPTION_SHARE))
+                .child(note(&theme, title).text_size(theme.typography.label_medium()))
                 .child(wrap(&theme).children(chips))
         });
         // It is as tall as what it holds, so that the wheel turns the page
@@ -2204,7 +2222,7 @@ impl Settings {
                         theme.colors.on_surface,
                         CHIP_TINT,
                     ))
-                    .children(image.map(|image| img(image).size(SMALL_BUTTON).flex_none()))
+                    .children(image.map(|image| img(image).size(CHIP_MARK).flex_none()))
                     .child(pin_title(pin))
                     .child(remove),
             );
@@ -2398,6 +2416,7 @@ impl Settings {
                 let action = control.clone();
                 let id = SharedString::from(format!("{control:?}"));
                 let switch = switch(&theme, id, travel, state)
+                    .keyboard_stop(&self.stops.of(control.clone(), cx), window, cx)
                     .on_click(cx.listener(move |this, _, _, cx| this.act(&action, cx)));
                 Interaction::track(switch, cx, move |this: &mut Self| {
                     this.interactions.get_mut(&control)
@@ -2556,7 +2575,7 @@ impl Settings {
         } else {
             theme.colors.on_surface_variant
         };
-        let layer = crate::ui::HOVER_LAYER * state.hover + crate::ui::PRESS_LAYER * state.press;
+        let layer = crate::ui::layer_share(state);
         let action = control.clone();
         let item = div()
             .id(SharedString::from(format!("{control:?}")))
@@ -2572,6 +2591,7 @@ impl Settings {
             .text_color(color)
             .child(icon(&theme, glyph))
             .child(text)
+            .keyboard_stop(&self.stops.of(control.clone(), cx), window, cx)
             .on_click(cx.listener(move |this, _, _, cx| this.act(&action, cx)));
         Interaction::track(item, cx, move |this: &mut Self| {
             this.interactions.get_mut(&control)
@@ -2758,7 +2778,23 @@ impl Render for Settings {
                 );
             }
         }
+        if self._focus_lost.is_none() {
+            let lost = cx.on_focus_lost(window, |this, window, _| window.focus(&this.focus));
+            self._focus_lost = Some(lost);
+            // Where the settings are a card of the desktop, the desktop
+            // keeps the keyboard.
+            if window.focused(cx).is_none() {
+                window.focus(&self.focus);
+            }
+        }
         div()
+            .track_focus(&self.focus)
+            .on_key_down(cx.listener(|this, event, window, cx| {
+                if focus::tab(event, Some(&this.declared.scroll), window, cx) {
+                    cx.stop_propagation();
+                }
+            }))
+            .capture_any_mouse_down(|_, window, cx| focus::pointer_pressed(window, cx))
             .flex_1()
             .min_h(px(0.))
             .flex()

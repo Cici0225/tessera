@@ -18,7 +18,7 @@ use gpui::{
 };
 
 use crate::theme::Theme;
-use crate::ui::icon;
+use crate::ui::{KeyboardStop, icon};
 
 /// What stands for each letter of a field that hides what is typed.
 const HIDDEN_LETTER: &str = "\u{2022}";
@@ -173,7 +173,7 @@ impl TextField {
             placeholder,
             glyph: None,
             hidden: false,
-            focus: cx.focus_handle(),
+            focus: cx.focus_handle().tab_stop(true),
             focused: false,
             stirred: Instant::now(),
             blinking: None,
@@ -640,7 +640,7 @@ impl Render for TextField {
             .flex_1()
             .min_w_0()
             .overflow_hidden()
-            .track_focus(&self.focus)
+            .keyboard_stop(&self.focus, window, cx)
             .cursor_text()
             .on_key_down(cx.listener(|this, event, _, cx| this.key_down(event, cx)))
             .on_mouse_down(

@@ -9,7 +9,7 @@ use gpui::{
     Styled, div, px,
 };
 
-use super::{icon, one_line, state_layer};
+use super::{icon, one_line, state_layer_of};
 use crate::motion::{InteractionState, mix};
 use crate::theme::Theme;
 
@@ -19,9 +19,6 @@ pub const ROW_HEIGHT: Pixels = px(56.);
 /// The least height of a list that takes the room the rest of a popup
 /// leaves: its title and two rows and a half, which shows there are more.
 pub const LIST_MIN_HEIGHT: Pixels = px(188.);
-
-/// The size of the note under the title of a row.
-const NOTE_SIZE: Pixels = px(11.);
 
 /// A switch, and the dot that crosses it.
 const SWITCH_WIDTH: f32 = 44.;
@@ -71,7 +68,7 @@ pub fn list_row(
                 .child(
                     div()
                         .min_w_0()
-                        .text_size(NOTE_SIZE)
+                        .text_size(theme.typography.label_small())
                         .text_color(theme.colors.on_surface_variant)
                         .child(one_line(note)),
                 ),
@@ -102,7 +99,7 @@ pub fn switch(
     // switch lies on.
     let off = theme.colors.surface_container_highest;
     let track = mix(off, theme.colors.primary, shown);
-    let dot = mix(theme.colors.outline, theme.colors.surface_container, shown);
+    let dot = mix(theme.colors.outline, theme.colors.on_primary, shown);
     let inset = (SWITCH_HEIGHT - SWITCH_DOT) / 2.;
     let way = SWITCH_WIDTH - SWITCH_DOT - inset * 2.;
     div()
@@ -112,7 +109,7 @@ pub fn switch(
         .w(px(SWITCH_WIDTH))
         .h(px(SWITCH_HEIGHT))
         .rounded(theme.shape.full)
-        .bg(state_layer(theme, track, state))
+        .bg(state_layer_of(track, dot, state))
         .child(
             div()
                 .absolute()
