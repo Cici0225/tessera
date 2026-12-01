@@ -101,6 +101,15 @@ fn lift(bounds: Bounds<Pixels>, seen: Bounds<Pixels>) -> Option<Pixels> {
     }
 }
 
+/// Whether Tab put the focus on the control `focus` stands for, which
+/// has it still: what shows the ring, and what a control tells more of
+/// itself for, as a tooltip does under the pointer.
+pub fn ringed(focus: &FocusHandle, window: &Window, cx: &App) -> bool {
+    { cx.try_global::<KeyboardFocus>() }
+        .and_then(|state| state.ringed.as_ref())
+        .is_some_and(|ringed| ringed == focus && focus.is_focused(window))
+}
+
 /// A control Tab stops at.
 pub trait KeyboardStop: InteractiveElement + ParentElement + Styled {
     /// Makes the element the control `focus` stands for: Tab stops at it,
@@ -113,10 +122,7 @@ pub trait KeyboardStop: InteractiveElement + ParentElement + Styled {
     /// inside of its edge instead. The ring takes the corners the control
     /// has when this is called, so it comes after `rounded`.
     fn keyboard_stop(mut self, focus: &FocusHandle, window: &Window, cx: &App) -> Self {
-        let ringed = { cx.try_global::<KeyboardFocus>() }
-            .and_then(|state| state.ringed.as_ref())
-            .is_some_and(|ringed| ringed == focus && focus.is_focused(window));
-        if !ringed {
+        if !ringed(focus, window, cx) {
             return self.track_focus(focus);
         }
         let style = self.style();

@@ -4,8 +4,9 @@
 //! The programs that start with the session, by name, each with its icon
 //! and its publisher and a switch that turns it off and on again, as Task
 //! Manager does; where it is written down and what it starts are told
-//! when the pointer rests on it. Widget: `startup`, made for a popup or a
-//! card, and shown under **Startup apps** in the settings.
+//! when the pointer rests on it or Tab is on its switch. Widget:
+//! `startup`, made for a popup or a card, and shown under **Startup
+//! apps** in the settings.
 
 use std::collections::{HashMap, HashSet};
 
@@ -22,7 +23,8 @@ use crate::motion::{Interaction, Spring, SpringSpec, staggered};
 use crate::platform::{StartupApp, StartupEntry, StartupSource, SwitchRefusal};
 use crate::startup::Startup;
 use crate::theme::Theme;
-use crate::ui::{RowMark, list_row, list_title, one_line, switch, tooltip};
+use crate::ui::focus::{self, KeyboardStop, Stops};
+use crate::ui::{RowMark, list_row, list_title, one_line, switch, tooltip, tooltip_under};
 
 /// How far below its place a row starts when the list arrives.
 const ROW_TRAVEL: f32 = 10.;
@@ -108,6 +110,8 @@ struct StartupApps {
     writing: HashSet<usize>,
     /// The icons the frame being drawn may still look for.
     icons: IconBudget,
+    /// The focus of the switch of each entry, for Tab to stop at.
+    stops: Stops<EntryKey>,
 }
 
 impl StartupApps {
@@ -127,6 +131,7 @@ impl StartupApps {
             failure: None,
             writing: HashSet::new(),
             icons: IconBudget::new(ICONS_PER_FRAME),
+            stops: Stops::default(),
         }
     }
 
@@ -247,7 +252,9 @@ impl StartupApps {
         let travel =
             { self.travels.get_mut(&key_of(entry)) }.map_or(0., |travel| travel.value(window));
         let state = self.switches[index].state(window);
+        let focus = self.stops.of(key_of(entry), cx);
         let control = switch(theme, ("startup-switch", index), travel, state)
+            .keyboard_stop(&focus, window, cx)
             .on_click(cx.listener(move |this, _, _, cx| this.flip(index, cx)));
         let control = Interaction::track(control, cx, move |this: &mut Self| {
             this.switches.get_mut(index)
@@ -296,14 +303,19 @@ impl Render for StartupApps {
         for (index, app) in apps.iter().enumerate() {
             let row = self.row(index, app, &theme, window, cx);
             let arrived = staggered(arrival, index, count);
+            let about: SharedString = about(&app.entry, language).into();
+            // The keyboard on its switch shows what the pointer would.
+            let focused = app.entry.switchable
+                && focus::ringed(&self.stops.of(key_of(&app.entry), cx), window, cx);
             frame = frame.child(
                 div()
                     .id(("startup-row", index))
                     .relative()
                     .top(px(ROW_TRAVEL * (1. - arrived)))
                     .opacity(arrived)
-                    .tooltip(tooltip(about(&app.entry, language).into()))
-                    .child(row),
+                    .tooltip(tooltip(about.clone()))
+                    .child(row)
+                    .children(focused.then(|| tooltip_under(about, &theme))),
             );
         }
         // The rows that went without an icon get it in the next frames.

@@ -35,7 +35,7 @@ pub use list::{LIST_MIN_HEIGHT, ROW_HEIGHT, RowMark, list_row, list_title, switc
 pub use segment::{segment, segmented_width};
 pub use slider::Slider;
 pub use tile::{TileFace, tile, tile_more};
-pub use tooltip::tooltip;
+pub use tooltip::{tooltip, tooltip_under};
 
 /// Ends the hover of what the pointer was on when it left `window`. GPUI
 /// learns that the pointer left but goes on taking it to be where it was
