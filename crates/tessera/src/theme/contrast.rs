@@ -157,6 +157,7 @@ impl ColorRoles {
         // Also over the track of a bar it fills.
         self.error = legible(self.error, &grounds, TEXT);
         self.outline = legible(self.outline, &grounds[..1], GRAPHIC);
+        self.tertiary = legible(self.tertiary, &grounds[..1], GRAPHIC);
     }
 }
 

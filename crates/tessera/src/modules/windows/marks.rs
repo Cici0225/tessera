@@ -42,25 +42,11 @@ const OVERLAY_SIZE: f32 = 0.42;
 /// How large the mark of attention is, as a part of the indicator.
 const ATTENTION_DOT: f32 = 1.6;
 
-/// The part of the hue circle that the tertiary color lies from the
-/// primary one, as Material 3 places it.
-const TERTIARY_TURN: f32 = 1. / 6.;
-
-/// The theme has no tertiary role yet: it is the primary color turned
-/// along the hue circle, as light and as colorful.
-pub fn tertiary(theme: &Theme) -> Hsla {
-    let primary = theme.colors.primary;
-    Hsla {
-        h: (primary.h + TERTIARY_TURN).fract(),
-        ..primary
-    }
-}
-
 /// The color of progress in `state`.
 pub fn progress_color(theme: &Theme, state: ProgressState) -> Hsla {
     match state {
         ProgressState::Normal | ProgressState::Indeterminate => theme.colors.primary,
-        ProgressState::Paused => tertiary(theme),
+        ProgressState::Paused => theme.colors.tertiary,
         ProgressState::Error => theme.colors.error,
     }
 }
@@ -92,7 +78,7 @@ pub fn pulse(phase: f32) -> f32 {
 pub fn attention_background(theme: &Theme, base: Hsla, amount: f32, pulse: f32) -> Hsla {
     mix(
         base,
-        tertiary(theme),
+        theme.colors.tertiary,
         amount.clamp(0., 1.) * ATTENTION_TINT * pulse,
     )
 }
@@ -258,15 +244,18 @@ pub fn indicator(
 
 /// The mark of a window that asks for attention, `amount` of the way
 /// shown: a dot on the side away from the indicator in a row, and at the
-/// top of the side of the marks in a column.
-pub fn attention_dot(theme: &Theme, edge: Edge, amount: f32) -> AnyElement {
+/// top of the side of the marks in a column. Its width is a whole number
+/// of the pixels of a display of `scale`, so that the smoothing of its
+/// edge does not stretch it more one way than the other.
+pub fn attention_dot(theme: &Theme, edge: Edge, amount: f32, scale: f32) -> AnyElement {
     let size = theme.dock.indicator_height * ATTENTION_DOT * amount.clamp(0., 1.2);
+    let size = (size * scale).round() / scale;
     let inset = indicator_inset(theme);
     let dot = div()
         .absolute()
         .size(size)
         .rounded(theme.shape.full)
-        .bg(tertiary(theme))
+        .bg(theme.colors.tertiary)
         .opacity(amount.clamp(0., 1.));
     match edge {
         Edge::Bottom => dot.top(inset).left_0().right_0().mx_auto(),
@@ -311,13 +300,5 @@ mod tests {
         assert!(pulse(0.99) < 0.01);
         let quarter = phase(Duration::from_millis(1500), PULSE);
         assert!((quarter - 0.25).abs() < 0.001);
-    }
-
-    #[test]
-    fn the_tertiary_color_keeps_the_lightness_of_the_primary() {
-        let theme = Theme::default();
-        let primary = theme.colors.primary;
-        assert_eq!(tertiary(&theme).l, primary.l);
-        assert_ne!(tertiary(&theme).h, primary.h);
     }
 }

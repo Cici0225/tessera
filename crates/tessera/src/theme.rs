@@ -168,6 +168,10 @@ pub struct ColorRoles {
     /// Text and icons on a field of `primary`.
     pub on_primary: Hsla,
     pub secondary_container: Hsla,
+    /// Marks set apart from those of `primary`, such as a window that asks
+    /// for attention: the primary color a sixth of a turn round the hue
+    /// circle, and less colorful.
+    pub tertiary: Hsla,
     /// Text and marks that tell of an error or of something that went wrong.
     pub error: Hsla,
 }
@@ -341,6 +345,7 @@ impl Default for Theme {
                 primary: rgb(0xadd28e).into(),
                 on_primary: rgb(0x1f3701).into(),
                 secondary_container: rgb(0x404a36).into(),
+                tertiary: tonal::tertiary_of(rgb(0xadd28e).into()),
                 error: rgb(0xffb4ab).into(),
             },
             shape: Shape {
@@ -1171,6 +1176,7 @@ struct ColorOverrides {
     primary: Option<String>,
     on_primary: Option<String>,
     secondary_container: Option<String>,
+    tertiary: Option<String>,
     error: Option<String>,
 }
 
@@ -1191,12 +1197,18 @@ impl ColorOverrides {
             (&self.primary, &mut colors.primary),
             (&self.on_primary, &mut colors.on_primary),
             (&self.secondary_container, &mut colors.secondary_container),
+            (&self.tertiary, &mut colors.tertiary),
             (&self.error, &mut colors.error),
         ];
         for (replacement, role) in roles {
             if let Some(text) = replacement {
                 *role = parse_color(text)?;
             }
+        }
+        // A theme that gives its own primary color and no tertiary one has
+        // the tertiary color that goes with it.
+        if self.primary.is_some() && self.tertiary.is_none() {
+            colors.tertiary = tonal::tertiary_of(colors.primary);
         }
         Ok(())
     }

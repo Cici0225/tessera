@@ -9,7 +9,7 @@
 //! the results are close to those of the Material tools without being
 //! equal to them.
 
-use gpui::rgb;
+use gpui::{Hsla, rgb};
 
 use super::ColorRoles;
 
@@ -19,6 +19,12 @@ const SECONDARY_CHROMA: f32 = 0.045;
 const NEUTRAL_CHROMA: f32 = 0.012;
 const NEUTRAL_VARIANT_CHROMA: f32 = 0.022;
 const ERROR_CHROMA: f32 = 0.17;
+
+/// How far round the hue circle the tertiary palette lies from the primary
+/// one, and how colorful it is beside it, as Material 3 places it: a sixth
+/// of a turn on, at two thirds of the chroma.
+const TERTIARY_TURN: f32 = std::f32::consts::TAU / 6.;
+const TERTIARY_SHARE: f32 = 2. / 3.;
 
 /// The red the error palette is built from whatever the seed: the error
 /// color of the Material 3 baseline scheme.
@@ -38,6 +44,7 @@ pub fn roles(seed: [u8; 3], light: bool) -> ColorRoles {
     };
     // The tones of the Material 3 schemes.
     let tone = |dark: f32, in_light: f32| if light { in_light } else { dark };
+    let primary: Hsla = role(PRIMARY_CHROMA, tone(80., 40.));
     ColorRoles {
         surface_container: role(NEUTRAL_CHROMA, tone(12., 94.)),
         surface_container_highest: role(NEUTRAL_CHROMA, tone(22., 90.)),
@@ -45,9 +52,10 @@ pub fn roles(seed: [u8; 3], light: bool) -> ColorRoles {
         on_surface_variant: role(NEUTRAL_VARIANT_CHROMA, tone(80., 30.)),
         outline: role(NEUTRAL_VARIANT_CHROMA, tone(60., 50.)),
         outline_variant: role(NEUTRAL_VARIANT_CHROMA, tone(30., 80.)),
-        primary: role(PRIMARY_CHROMA, tone(80., 40.)),
+        primary,
         on_primary: role(PRIMARY_CHROMA, tone(20., 100.)),
         secondary_container: role(SECONDARY_CHROMA, tone(30., 90.)),
+        tertiary: tertiary_of(primary),
         error: rgb(color(hue_of(ERROR_SEED).0, ERROR_CHROMA, tone(80., 40.))).into(),
     }
 }
@@ -58,11 +66,25 @@ fn hue_of(color: [u8; 3]) -> (f32, f32) {
     (b.atan2(a), a.hypot(b))
 }
 
+/// The tertiary color that goes with `primary`: as light, a sixth of a
+/// turn round the hue circle, and less colorful.
+pub fn tertiary_of(primary: Hsla) -> Hsla {
+    let primary = primary.to_rgb();
+    let [lightness, a, b] = oklab([primary.r, primary.g, primary.b].map(linear));
+    let (hue, chroma) = (b.atan2(a), a.hypot(b));
+    rgb(lit(lightness, hue + TERTIARY_TURN, chroma * TERTIARY_SHARE)).into()
+}
+
 /// The color of the hue `hue`, in radians, that is as light as the tone
 /// `tone`, 0 to 100, and as colorful as `chroma` or as the screen allows,
 /// as `0xrrggbb`.
 fn color(hue: f32, chroma: f32, tone: f32) -> u32 {
-    let lightness = luminance(tone).cbrt();
+    lit(luminance(tone).cbrt(), hue, chroma)
+}
+
+/// The color of the hue `hue` at the OKLab lightness `lightness`, as
+/// colorful as `chroma` or as the screen allows, as `0xrrggbb`.
+fn lit(lightness: f32, hue: f32, chroma: f32) -> u32 {
     let at = |chroma: f32| srgb([lightness, chroma * hue.cos(), chroma * hue.sin()]);
     let shown = |channels: [f32; 3]| channels.iter().all(|c| (-0.0005..=1.0005).contains(c));
     let mut channels = at(chroma);
@@ -191,6 +213,23 @@ mod tests {
             let off = turn.min(std::f32::consts::TAU - turn);
             assert!(off < 0.05, "{packed:06x} left the hue by {off}");
         }
+    }
+
+    #[test]
+    fn the_tertiary_color_turns_from_the_primary_and_is_calmer() {
+        let lab = |color: Hsla| {
+            let color = color.to_rgb();
+            oklab([color.r, color.g, color.b].map(linear))
+        };
+        let amber: Hsla = rgb(0xf5c27a).into();
+        let [lightness, a, b] = lab(amber);
+        let [turned_lightness, turned_a, turned_b] = lab(tertiary_of(amber));
+        assert!((turned_lightness - lightness).abs() < 0.01);
+        assert!(turned_a.hypot(turned_b) < a.hypot(b));
+        let turn = (turned_b.atan2(turned_a) - b.atan2(a)).rem_euclid(std::f32::consts::TAU);
+        assert!((turn - TERTIARY_TURN).abs() < 0.05, "turned by {turn}");
+        let gray: Hsla = rgb(0x808080).into();
+        assert_eq!(tertiary_of(gray).to_rgb(), gray.to_rgb());
     }
 
     #[test]
