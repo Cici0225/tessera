@@ -741,7 +741,7 @@ impl Settings {
             let owner = Owner::Theme(name.clone());
             cards.push(self.declared_card(
                 owner,
-                title.into(),
+                title,
                 set,
                 problems,
                 lacking,
