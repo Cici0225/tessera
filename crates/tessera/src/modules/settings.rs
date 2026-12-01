@@ -16,6 +16,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use chrono::{NaiveDate, NaiveDateTime};
 use gpui::{
     AnyElement, AnyView, AppContext, Context, CursorStyle, Div, FocusHandle, FontWeight,
     InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Pixels, Render, SharedString,
@@ -232,6 +233,10 @@ impl Answer {
 enum Kind {
     /// One of a few answers, each with what it says.
     Choice(&'static [(&'static str, Answer)]),
+    /// One of a few patterns of a moment (`strftime`), each shown as what
+    /// it writes at [`sample_moment`] in the language in use; `Unset`
+    /// says "Default".
+    Moment(&'static [Answer]),
     /// One of the nine places of the screen, read row by row, each with
     /// its name: chosen on a grid of three by three.
     Grid(&'static [(&'static str, Answer)]),
@@ -250,6 +255,17 @@ enum Kind {
 }
 
 impl Kind {
+    /// The answer number `choice` of a choice.
+    fn answer(self, choice: usize) -> Option<Answer> {
+        match self {
+            Self::Choice(answers) | Self::Grid(answers) => {
+                answers.get(choice).map(|&(_, answer)| answer)
+            }
+            Self::Moment(answers) => answers.get(choice).copied(),
+            Self::Count { .. } | Self::Switch { .. } => None,
+        }
+    }
+
     /// Whether a switch between `on` and `off` is on in a file that holds
     /// `current`.
     fn is_on(on: Answer, off: Answer, current: Option<&toml::Value>) -> bool {
@@ -439,12 +455,12 @@ const SETTINGS: &[Setting] = &[
         title: "Format",
         target: Target::Widget("clock", "format"),
         shown: Shown::Always,
-        kind: Kind::Choice(&[
-            ("Default", Answer::Unset),
-            ("14:05", Answer::Text("%H:%M")),
-            ("2:05 PM", Answer::Text("%-I:%M %p")),
-            ("14:05  21.11.2026", Answer::Text("%H:%M  %d.%m.%Y")),
-            ("Sat, 21 Nov  14:05", Answer::Text("%a, %-d %b  %H:%M")),
+        kind: Kind::Moment(&[
+            Answer::Unset,
+            Answer::Text("%H:%M"),
+            Answer::Text("%-I:%M %p"),
+            Answer::Text("%H:%M  %d.%m.%Y"),
+            Answer::Text("%a, %-d %b  %H:%M"),
         ]),
     },
     Setting {
@@ -1103,6 +1119,24 @@ fn theme_title(name: &str, language: Language) -> SharedString {
     }
 }
 
+/// The moment the answers of a [`Kind::Moment`] are shown writing: a
+/// Saturday afternoon late in the year, whose day and month tell apart
+/// every way of writing them.
+fn sample_moment() -> NaiveDateTime {
+    NaiveDate::from_ymd_opt(2026, 11, 21)
+        .and_then(|day| day.and_hms_opt(14, 5, 0))
+        .unwrap_or_default()
+}
+
+/// What an answer of a [`Kind::Moment`] says in `language`: the moment
+/// its pattern writes, or "Default" for none.
+fn moment_shown(answer: Answer, language: Language) -> SharedString {
+    match answer {
+        Answer::Text(format) => language.moment(sample_moment(), format).into(),
+        _ => language.say("Default").into(),
+    }
+}
+
 /// Shows the configuration and changes its file.
 pub struct Settings {
     /// What the file held when it was last read, as the shell runs it;
@@ -1415,9 +1449,7 @@ impl Settings {
                 let Some(setting) = SETTINGS.get(index) else {
                     return;
                 };
-                if let Kind::Choice(answers) | Kind::Grid(answers) = setting.kind
-                    && let Some(&(_, answer)) = answers.get(choice)
-                {
+                if let Some(answer) = setting.kind.answer(choice) {
                     self.put(setting.target, answer, cx);
                 }
             }
@@ -2279,24 +2311,37 @@ impl Settings {
         let language = Language::of(cx);
         let setting = &SETTINGS[index];
         let current = self.current(setting.target).cloned();
-        // Each answer of a choice, as the setting at `index` takes it.
-        let offers = |answers: &'static [(&'static str, Answer)]| -> Vec<Offer> {
-            { answers.iter().enumerate() }
-                .map(|(choice, &(label, answer))| Offer {
-                    text: language.say(label).into(),
+        // Each answer of a choice, with what it says, as the setting at
+        // `index` takes it.
+        let offers = |answers: Vec<(SharedString, Answer)>| -> Vec<Offer> {
+            { answers.into_iter().enumerate() }
+                .map(|(choice, (text, answer))| Offer {
+                    text,
                     control: Control::Set(index, choice),
                     chosen: answer.is(current.as_ref()),
                 })
                 .collect()
         };
+        let said = |answers: &'static [(&'static str, Answer)]| {
+            { answers.iter() }
+                .map(|&(label, answer)| (language.say(label).into(), answer))
+                .collect()
+        };
+        let menu = Control::Menu(Menu::Setting(index));
         match setting.kind {
             Kind::Choice(answers) => {
-                let menu = Control::Menu(Menu::Setting(index));
                 let room =
                     self.room_beside(language.say(setting.title), Across::Column, &theme, window);
-                self.one_of(menu, offers(answers), room, window, cx)
+                self.one_of(menu, offers(said(answers)), room, window, cx)
             }
-            Kind::Grid(answers) => self.place_grid(offers(answers), window, cx),
+            Kind::Moment(answers) => {
+                let shown =
+                    { answers.iter() }.map(|&answer| (moment_shown(answer, language), answer));
+                let room =
+                    self.room_beside(language.say(setting.title), Across::Column, &theme, window);
+                self.one_of(menu, offers(shown.collect()), room, window, cx)
+            }
+            Kind::Grid(answers) => self.place_grid(offers(said(answers)), window, cx),
             Kind::Count {
                 min, max, unset, ..
             } => {
@@ -2777,6 +2822,23 @@ mod tests {
         assert_eq!(pin_title("C:/Windows/System32/charmap.exe"), "charmap");
         assert_eq!(pin_title("Command Prompt"), "Command Prompt");
         assert_eq!(pin_title("notes.v2"), "notes.v2");
+    }
+
+    #[test]
+    fn a_pattern_of_a_moment_is_shown_as_it_writes_in_the_language() {
+        let pattern = Answer::Text("%a, %-d %b  %H:%M");
+        assert_eq!(
+            moment_shown(pattern, Language::English),
+            "Sat, 21 Nov  14:05"
+        );
+        assert_eq!(
+            moment_shown(pattern, Language::Russian),
+            "Сб, 21 ноя  14:05"
+        );
+        assert_eq!(
+            moment_shown(Answer::Unset, Language::Russian),
+            "По умолчанию"
+        );
     }
 
     #[test]
