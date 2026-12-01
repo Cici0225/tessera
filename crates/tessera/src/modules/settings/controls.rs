@@ -701,17 +701,18 @@ impl Settings {
                     .map(|name| format!("{}.{name}", extension.id));
                 names.collect::<Vec<_>>()
             };
+            // An extension without settings or keys has nothing to show.
+            if extension.settings.is_empty() && extension.shortcuts.is_empty() {
+                continue;
+            }
             self.seek(&extension.id, first + cards.len());
             // A changed setting reaches the running extension at once.
-            let remark = extension.settings.is_empty().then_some(
-                "This extension declares no settings; what it reads is written in config.toml.",
-            );
             cards.push(self.declared_card(
                 owner,
                 extension.id.clone().into(),
                 &extension.settings,
                 &[],
-                remark,
+                None,
                 shortcuts_of(extension, &theme, language),
                 &affects,
                 config,

@@ -979,13 +979,15 @@ impl Marketplace {
                 choices.push((1, Choice::other(label, Self::take_step)));
             }
             Kind::Wallpaper => choices.push((1, Choice::other("Apply", Self::take_step))),
-            // An installed extension has a card in the settings; a theme
-            // has one while it is in use.
-            Kind::Extension => choices.push((1, Choice::other("Settings", Self::open_settings))),
+            // An extension with settings or keys has a card in the
+            // settings; a theme has one while it is in use.
+            Kind::Extension if known.configurable => {
+                choices.push((1, Choice::other("Settings", Self::open_settings)));
+            }
             Kind::Theme if theme_in_use(&row.offer.id, cx) => {
                 choices.push((1, Choice::other("Settings", Self::open_settings)));
             }
-            Kind::Theme | Kind::TilingLayout => {}
+            Kind::Extension | Kind::Theme | Kind::TilingLayout => {}
         }
         if known.version.is_some() {
             choices.push((2, Choice::other("Remove", Self::ask_to_remove)));

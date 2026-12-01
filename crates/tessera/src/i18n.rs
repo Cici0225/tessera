@@ -1465,10 +1465,6 @@ const RUSSIAN: &[(&str, &str)] = &[
         "Темы, наложенные поверх темы по порядку: каждая меняет только то, что задаёт, и побеждает последняя.",
     ),
     (
-        "This extension declares no settings; what it reads is written in config.toml.",
-        "Это расширение не объявляет настроек; то, что оно читает, пишется в config.toml.",
-    ),
-    (
         "This theme declares no settings.",
         "Эта тема не объявляет настроек.",
     ),

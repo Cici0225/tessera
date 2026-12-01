@@ -454,6 +454,12 @@ impl Manifest {
         Ok(manifest)
     }
 
+    /// Whether the settings have a card for the extension: it declares
+    /// settings or keys.
+    fn configurable(&self) -> bool {
+        !self.settings.is_empty() || !self.shortcuts.is_empty()
+    }
+
     /// The settings that are usable; what is wrong with the others is
     /// reported, and they are left out.
     fn declared(&self) -> OptionSet {
