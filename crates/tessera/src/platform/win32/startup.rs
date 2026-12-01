@@ -2,9 +2,9 @@
 // Copyright (C) 2026 Tessera contributors.
 
 //! The programs that start with the session, which Explorer starts when
-//! it is the shell and Tessera starts when it is: [`StartupEntry`] lists
-//! them and switches them as Task Manager does, [`SessionStartup`] starts
-//! them once per session.
+//! it is the shell and Tessera starts when it is: [`StartupApp`] lists
+//! them for the settings, [`StartupEntry`] switches them as Task Manager
+//! does, [`SessionStartup`] starts them once per session.
 //!
 //! What starts, in this order, which is the one Microsoft gives for
 //! Explorer (KB 179365) with Active Setup before it:
@@ -52,6 +52,7 @@
 
 #![allow(unsafe_code)]
 
+mod app;
 mod tasks;
 
 use std::ffi::OsStr;
@@ -78,9 +79,11 @@ use windows::Win32::UI::Shell::{
 use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CLEANBOOT};
 use windows::core::GUID;
 
+pub use self::app::StartupApp;
 use self::tasks::PackageTask;
 use super::execute::expand_environment;
-use super::packaged::take;
+use super::packaged::{app_path, take};
+use super::program_path::find_program;
 use super::registry::{Failure, Key, Value};
 use super::{Launch, explorer_running};
 
@@ -260,17 +263,6 @@ pub enum SwitchRefusal {
 }
 
 impl StartupEntry {
-    /// Every program that starts with the session, but for those of
-    /// Active Setup and `RunOnce`, which start once: in the order they
-    /// start in. A source that cannot be read is reported and left out.
-    pub fn all() -> Vec<Self> {
-        let mut entries = Vec::new();
-        for source in StartupSource::IN_ORDER {
-            entries.extend(Self::of(source));
-        }
-        entries
-    }
-
     /// The programs `source` holds.
     fn of(source: StartupSource) -> Vec<Self> {
         if let Some((root, path, view)) = source.key() {
@@ -407,6 +399,22 @@ impl StartupEntry {
         entry
     }
 
+    /// What starts: the program of the command, found where the command
+    /// names it by its name alone, the file of the folder, or the path
+    /// that names the application of a package.
+    fn program(&self) -> PathBuf {
+        match &self.origin {
+            Origin::Value(_) => {
+                let (program, _) = command_parts(&self.command);
+                let named = Path::new(&program).components().count() == 1;
+                { named.then(|| find_program(&program)).flatten() }
+                    .unwrap_or_else(|| PathBuf::from(program))
+            }
+            Origin::File(path) => path.clone(),
+            Origin::Task(task) => app_path(&task.app()),
+        }
+    }
+
     /// What starts the entry.
     fn launch(&self) -> Launch {
         let launch = match &self.origin {
@@ -513,10 +521,17 @@ fn folder_files(folder: &GUID) -> Vec<PathBuf> {
 /// The command line `command` as something to start: expanded, and split
 /// into the program and its arguments.
 fn command_launch(command: &str) -> Launch {
+    let (program, arguments) = command_parts(command);
+    Launch::new(program).arguments(arguments)
+}
+
+/// The command line `command`, expanded, split into the program and its
+/// arguments.
+fn command_parts(command: &str) -> (String, String) {
     let expanded = expand_environment(OsStr::new(command));
     let expanded = expanded.to_string_lossy();
     let (program, arguments) = split_command(&expanded, |path| Path::new(path).is_file());
-    Launch::new(program).arguments(arguments)
+    (program, arguments.to_owned())
 }
 
 /// The program and the arguments of the command line `command`. A program

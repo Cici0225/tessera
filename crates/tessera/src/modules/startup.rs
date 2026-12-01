@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Copyright (C) 2026 Tessera contributors.
 
-//! The programs that start with the session, each with a switch that
-//! turns it off and on again as Task Manager does. Widget: `startup`,
-//! made for a popup or a card, and shown under **General** in the
-//! settings.
+//! The programs that start with the session, by name, each with its icon
+//! and its publisher and a switch that turns it off and on again, as Task
+//! Manager does; where it is written down and what it starts are told
+//! when the pointer rests on it or Tab is on its switch. Widget:
+//! `startup`, made for a popup or a card, and shown under **Startup
+//! apps** in the settings.
 
 use std::collections::{HashMap, HashSet};
 
@@ -15,15 +17,20 @@ use gpui::{
 };
 
 use crate::i18n::Language;
+use crate::icons::{AppIcons, IconBudget};
 use crate::module::{Module, WidgetRegistry};
 use crate::motion::{Interaction, Spring, SpringSpec, staggered};
-use crate::platform::{StartupEntry, StartupSource, SwitchRefusal};
+use crate::platform::{StartupApp, StartupEntry, StartupSource, SwitchRefusal};
 use crate::startup::Startup;
 use crate::theme::Theme;
-use crate::ui::{list_row, list_title, one_line, switch};
+use crate::ui::focus::{self, KeyboardStop, Stops};
+use crate::ui::{RowMark, list_row, list_title, one_line, switch, tooltip, tooltip_under};
 
 /// How far below its place a row starts when the list arrives.
 const ROW_TRAVEL: f32 = 10.;
+
+/// How many icons are looked for while one frame is drawn.
+const ICONS_PER_FRAME: usize = 2;
 
 const ICON_COMMAND: &str = "\u{e756}";
 const ICON_FOLDER: &str = "\u{e8b7}";
@@ -50,7 +57,7 @@ pub fn list(cx: &mut App) -> AnyView {
     cx.new(StartupApps::new).into()
 }
 
-/// The icon of a program of `source`.
+/// The icon of a program of `source` whose file has none.
 fn glyph(source: StartupSource) -> &'static str {
     match source {
         StartupSource::MachinePolicy | StartupSource::UserPolicy => ICON_POLICY,
@@ -62,14 +69,10 @@ fn glyph(source: StartupSource) -> &'static str {
     }
 }
 
-/// What a row says under the name of `entry`: where it is written down
-/// and what it starts.
-fn note(entry: &StartupEntry, language: Language) -> String {
-    format!(
-        "{} \u{b7} {}",
-        language.say(entry.source.title()),
-        entry.command
-    )
+/// What the tooltip of `entry` says: where it is written down, and what
+/// it starts.
+fn about(entry: &StartupEntry, language: Language) -> String {
+    format!("{}\n{}", language.say(entry.source.title()), entry.command)
 }
 
 /// What the user is told when a switch did not change.
@@ -94,7 +97,7 @@ fn key_of(entry: &StartupEntry) -> EntryKey {
 /// The list of the programs that start with the session.
 struct StartupApps {
     /// `None` until they were read.
-    entries: Option<Vec<StartupEntry>>,
+    apps: Option<Vec<StartupApp>>,
     /// 1 for a switch that is on, by entry.
     travels: HashMap<EntryKey, Spring>,
     /// One for the switch of each entry, by its place.
@@ -105,43 +108,47 @@ struct StartupApps {
     failure: Option<SharedString>,
     /// The places of the entries whose switch is being written.
     writing: HashSet<usize>,
+    /// The icons the frame being drawn may still look for.
+    icons: IconBudget,
+    /// The focus of the switch of each entry, for Tab to stop at.
+    stops: Stops<EntryKey>,
 }
 
 impl StartupApps {
     fn new(cx: &mut Context<Self>) -> Self {
         cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
-            let read = cx
-                .background_executor()
-                .spawn(async { StartupEntry::all() });
-            let entries = read.await;
-            this.update(cx, |this, cx| this.take(entries, cx)).ok();
+            let read = cx.background_executor().spawn(async { StartupApp::all() });
+            let apps = read.await;
+            this.update(cx, |this, cx| this.take(apps, cx)).ok();
         })
         .detach();
         let motion = cx.global::<Theme>().motion;
         Self {
-            entries: None,
+            apps: None,
             travels: HashMap::new(),
             switches: Vec::new(),
             arrival: Spring::new(motion.spatial, 0.),
             failure: None,
             writing: HashSet::new(),
+            icons: IconBudget::new(ICONS_PER_FRAME),
+            stops: Stops::default(),
         }
     }
 
-    fn take(&mut self, entries: Vec<StartupEntry>, cx: &mut Context<Self>) {
-        if self.entries.as_ref() == Some(&entries) {
+    fn take(&mut self, apps: Vec<StartupApp>, cx: &mut Context<Self>) {
+        if self.apps.as_ref() == Some(&apps) {
             return;
         }
-        if self.entries.is_none() {
+        if self.apps.is_none() {
             self.arrival.animate_to(1.);
         }
         let motion = cx.global::<Theme>().motion;
-        for entry in &entries {
-            self.follow(entry, motion.spatial);
+        for app in &apps {
+            self.follow(&app.entry, motion.spatial);
         }
         self.switches
-            .resize_with(entries.len(), || Interaction::new(&motion));
-        self.entries = Some(entries);
+            .resize_with(apps.len(), || Interaction::new(&motion));
+        self.apps = Some(apps);
         cx.notify();
     }
 
@@ -151,10 +158,9 @@ impl StartupApps {
         if self.writing.contains(&index) {
             return;
         }
-        let Some(entry) = self
-            .entries
-            .as_mut()
-            .and_then(|entries| entries.get_mut(index))
+        let Some(entry) = { self.apps.as_mut() }
+            .and_then(|apps| apps.get_mut(index))
+            .map(|app| &mut app.entry)
         else {
             return;
         };
@@ -189,7 +195,9 @@ impl StartupApps {
     /// Puts `entry`, read again, in its place `index`, its switch
     /// following what it now is.
     fn replace(&mut self, index: usize, entry: StartupEntry, cx: &mut Context<Self>) {
-        let Some(place) = { self.entries.as_mut() }.and_then(|entries| entries.get_mut(index))
+        let Some(place) = { self.apps.as_mut() }
+            .and_then(|apps| apps.get_mut(index))
+            .map(|app| &mut app.entry)
         else {
             return;
         };
@@ -209,22 +217,30 @@ impl StartupApps {
             .animate_to(on);
     }
 
-    /// The row of the entry at `index`, with its switch.
+    /// The row of the program at `index`, with its switch, and its icon
+    /// once the budget of a frame allows it.
     fn row(
         &mut self,
         index: usize,
-        entry: &StartupEntry,
+        app: &StartupApp,
         theme: &Theme,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let language = Language::of(cx);
+        let entry = &app.entry;
+        let icons = cx.global::<AppIcons>();
+        let known = icons.has(&app.program.path);
+        let image = { self.icons.allows(known) }
+            .then(|| icons.of_shortcut(&app.program))
+            .flatten();
+        let mark = image.map_or_else(|| RowMark::Glyph(glyph(entry.source)), RowMark::Image);
         let row = list_row(
             theme,
-            glyph(entry.source),
-            entry.enabled,
-            entry.name.clone(),
-            note(entry, language),
+            mark,
+            false,
+            app.program.name.clone(),
+            app.publisher.clone().unwrap_or_default(),
         );
         if !entry.switchable {
             let fixed = div()
@@ -236,7 +252,9 @@ impl StartupApps {
         let travel =
             { self.travels.get_mut(&key_of(entry)) }.map_or(0., |travel| travel.value(window));
         let state = self.switches[index].state(window);
+        let focus = self.stops.of(key_of(entry), cx);
         let control = switch(theme, ("startup-switch", index), travel, state)
+            .keyboard_stop(&focus, window, cx)
             .on_click(cx.listener(move |this, _, _, cx| this.flip(index, cx)));
         let control = Interaction::track(control, cx, move |this: &mut Self| {
             this.switches.get_mut(index)
@@ -272,26 +290,37 @@ impl Render for StartupApps {
                     .text_color(theme.colors.primary)
                     .child(failure)
             }));
-        let Some(entries) = self.entries.clone() else {
+        let Some(apps) = self.apps.clone() else {
             return frame.child(quiet(language.say("Reading…").into()));
         };
-        if entries.is_empty() {
+        if apps.is_empty() {
             let none = language.say("No program starts with Windows.");
             return frame.child(list_title(&theme, none).font_weight(FontWeight::NORMAL));
         }
         let arrival = self.arrival.value(window).clamp(0., 1.);
-        let count = entries.len();
-        for (index, entry) in entries.iter().enumerate() {
-            let row = self.row(index, entry, &theme, window, cx);
+        let count = apps.len();
+        self.icons.renew();
+        for (index, app) in apps.iter().enumerate() {
+            let row = self.row(index, app, &theme, window, cx);
             let arrived = staggered(arrival, index, count);
+            let about: SharedString = about(&app.entry, language).into();
+            // The keyboard on its switch shows what the pointer would.
+            let focused = app.entry.switchable
+                && focus::ringed(&self.stops.of(key_of(&app.entry), cx), window, cx);
             frame = frame.child(
                 div()
                     .id(("startup-row", index))
                     .relative()
                     .top(px(ROW_TRAVEL * (1. - arrived)))
                     .opacity(arrived)
-                    .child(row),
+                    .tooltip(tooltip(about.clone()))
+                    .child(row)
+                    .children(focused.then(|| tooltip_under(about, &theme))),
             );
+        }
+        // The rows that went without an icon get it in the next frames.
+        if self.icons.owed() {
+            window.request_animation_frame();
         }
         frame
     }

@@ -26,7 +26,6 @@
 
 mod views;
 
-use std::cell::Cell;
 use std::cmp::Reverse;
 use std::fs;
 use std::os::windows::fs::MetadataExt;
@@ -43,7 +42,7 @@ use gpui::{
 use crate::field::TextField;
 use crate::files::Files;
 use crate::i18n::Language;
-use crate::icons::AppIcons;
+use crate::icons::{AppIcons, IconBudget};
 use crate::module::{Module, WidgetContext, WidgetRegistry};
 use crate::modules::start::{AppMenu, ItemKind, MenuSlot, Pins};
 use crate::motion::Spring;
@@ -385,10 +384,8 @@ struct Launcher {
     focused: bool,
     /// What is pinned to the Start menu, which a row can change.
     pins: Entity<Pins>,
-    /// How many icons may still be looked for in the frame being drawn,
-    /// and whether a row went without its icon for that.
-    icons_left: Cell<usize>,
-    icons_owed: Cell<bool>,
+    /// The icons the frame being drawn may still look for.
+    icons: IconBudget,
     /// Whether the files are those Windows Search finds for what is
     /// written, and not those read from folders.
     indexed: bool,
@@ -448,8 +445,7 @@ impl Launcher {
             columns: 1,
             scroll: ScrollHandle::new(),
             focused: false,
-            icons_left: Cell::new(ICONS_PER_FRAME),
-            icons_owed: Cell::new(false),
+            icons: IconBudget::new(ICONS_PER_FRAME),
             indexed,
             asked: None,
             answered: None,
@@ -934,20 +930,6 @@ impl Launcher {
         }
     }
 
-    /// Whether the icon of the shortcut or file at `path` may be looked
-    /// for in this frame; a row that may not waits for the next one.
-    fn may_look_for_icon(&self, known: bool) -> bool {
-        if known {
-            return true;
-        }
-        if self.icons_left.get() == 0 {
-            self.icons_owed.set(true);
-            return false;
-        }
-        self.icons_left.set(self.icons_left.get() - 1);
-        true
-    }
-
     /// The icon of the entry in `row`, `size` wide and high: a blank
     /// square where there is none, or none was looked for yet.
     fn render_icon(
@@ -964,13 +946,15 @@ impl Launcher {
                 match self.kind(index) {
                     Kind::App => {
                         let known = icons.has(&shortcut.path);
-                        self.may_look_for_icon(known)
+                        self.icons
+                            .allows(known)
                             .then(|| icons.of_shortcut(shortcut))
                             .flatten()
                     }
                     Kind::File => {
                         let known = icons.has_of_file(&shortcut.path);
-                        self.may_look_for_icon(known)
+                        self.icons
+                            .allows(known)
                             .then(|| icons.of_file(&shortcut.path))
                             .flatten()
                     }
@@ -985,13 +969,15 @@ impl Launcher {
                 let image = file.and_then(|file| match program {
                     true => {
                         let known = icons.has(file);
-                        self.may_look_for_icon(known)
+                        self.icons
+                            .allows(known)
                             .then(|| icons.of_executable(file))
                             .flatten()
                     }
                     false => {
                         let known = icons.has_of_file(file);
-                        self.may_look_for_icon(known)
+                        self.icons
+                            .allows(known)
                             .then(|| icons.of_file(file))
                             .flatten()
                     }
@@ -1302,7 +1288,7 @@ impl Launcher {
             .h(row)
             .rounded(theme.shape.medium)
             .bg(theme.colors.secondary_container);
-        self.icons_left.set(ICONS_PER_FRAME);
+        self.icons.renew();
         let entries = first * columns..((first + shown) * columns).min(count);
         let rows: Vec<AnyElement> = entries
             .map(|index| match tiled {
@@ -1311,7 +1297,7 @@ impl Launcher {
             })
             .collect();
         // The rows that went without an icon get it in the next frames.
-        if self.icons_owed.replace(false) {
+        if self.icons.owed() {
             window.request_animation_frame();
         }
         div()
