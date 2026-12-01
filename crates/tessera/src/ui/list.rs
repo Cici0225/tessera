@@ -20,10 +20,13 @@ pub const ROW_HEIGHT: Pixels = px(56.);
 /// leaves: its title and two rows and a half, which shows there are more.
 pub const LIST_MIN_HEIGHT: Pixels = px(188.);
 
-/// A switch, and the dot that crosses it.
+/// A switch, the stroke round its track, and the dot that crosses it,
+/// smaller while the switch is off, as in the Material 3 switch.
 const SWITCH_WIDTH: f32 = 44.;
 const SWITCH_HEIGHT: f32 = 24.;
-const SWITCH_DOT: f32 = 16.;
+const SWITCH_STROKE: f32 = 2.;
+const SWITCH_DOT_OFF: f32 = 12.;
+const SWITCH_DOT_ON: f32 = 18.;
 
 /// A row of a list: an icon, then a title over a note. `lit` marks the row
 /// of what is in use. What is added to it comes after the text.
@@ -87,7 +90,9 @@ pub fn list_title(theme: &Theme, text: impl Into<SharedString>) -> Div {
 }
 
 /// A switch whose dot is `travel` of its way to the side that means on,
-/// under a pointer in `state`.
+/// under a pointer in `state`. Off, its track is outlined on the surface
+/// it lies on and its dot is small; on, the track is filled and the dot
+/// grows. The switch keeps its size either way.
 pub fn switch(
     theme: &Theme,
     id: impl Into<ElementId>,
@@ -95,13 +100,13 @@ pub fn switch(
     state: InteractionState,
 ) -> Stateful<Div> {
     let shown = travel.clamp(0., 1.);
-    // The track of a switch that is off stands out from the surface the
-    // switch lies on.
+    // Off, the track has the color of the card it lies on, as in Material
+    // 3; its outline shows where it is.
     let off = theme.colors.surface_container_highest;
     let track = mix(off, theme.colors.primary, shown);
+    let stroke = mix(theme.colors.outline, theme.colors.primary, shown);
     let dot = mix(theme.colors.outline, theme.colors.on_primary, shown);
-    let inset = (SWITCH_HEIGHT - SWITCH_DOT) / 2.;
-    let way = SWITCH_WIDTH - SWITCH_DOT - inset * 2.;
+    let place = Dot::at(travel);
     div()
         .id(id)
         .flex_none()
@@ -109,14 +114,60 @@ pub fn switch(
         .w(px(SWITCH_WIDTH))
         .h(px(SWITCH_HEIGHT))
         .rounded(theme.shape.full)
+        .border(px(SWITCH_STROKE))
+        .border_color(state_layer_of(stroke, dot, state))
         .bg(state_layer_of(track, dot, state))
         .child(
             div()
                 .absolute()
-                .top(px(inset))
-                .left(px(inset + way * travel))
-                .size(px(SWITCH_DOT))
+                .left(px(place.left))
+                .top(px(place.top))
+                .size(px(place.size))
                 .rounded(theme.shape.full)
                 .bg(dot),
         )
+}
+
+/// Where the dot of a switch lies within the stroke of its track, and how
+/// large it is.
+#[derive(Debug, PartialEq)]
+struct Dot {
+    left: f32,
+    top: f32,
+    size: f32,
+}
+
+impl Dot {
+    /// The dot of a switch `travel` of its way on. It grows from its size
+    /// off to its size on, and keeps as far from the end of the track it
+    /// rests at as from the track's top and bottom. A spring that
+    /// overshoots carries it no further than the ends of the track.
+    fn at(travel: f32) -> Self {
+        let shown = travel.clamp(0., 1.);
+        let size = SWITCH_DOT_OFF + (SWITCH_DOT_ON - SWITCH_DOT_OFF) * shown;
+        let inner = SWITCH_WIDTH - SWITCH_STROKE * 2.;
+        let top = (SWITCH_HEIGHT - SWITCH_STROKE * 2. - size) / 2.;
+        let way = inner - size - top * 2.;
+        let left = (top + way * travel).clamp(0., inner - size);
+        Self { left, top, size }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_dot_of_a_switch_grows_as_it_crosses_and_keeps_to_the_track() {
+        let inner = SWITCH_WIDTH - SWITCH_STROKE * 2.;
+        let off = Dot::at(0.);
+        assert_eq!(off.size, SWITCH_DOT_OFF);
+        assert_eq!(off.left, off.top);
+        let on = Dot::at(1.);
+        assert_eq!(on.size, SWITCH_DOT_ON);
+        assert_eq!(inner - on.left - on.size, on.top);
+        // A spring past either end leaves the dot at that end.
+        assert_eq!(Dot::at(1.1).left + SWITCH_DOT_ON, inner);
+        assert_eq!(Dot::at(-0.1).left, 0.);
+    }
 }
