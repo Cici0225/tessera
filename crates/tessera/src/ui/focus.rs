@@ -13,17 +13,14 @@ use std::collections::HashMap;
 use std::hash::Hash;
 
 use gpui::{
-    App, Bounds, BoxShadow, FocusHandle, Global, InteractiveElement, KeyDownEvent, ParentElement,
-    Pixels, ScrollHandle, Styled, WeakFocusHandle, Window, canvas, point, px,
+    App, Bounds, FocusHandle, Global, InteractiveElement, KeyDownEvent, Overflow, ParentElement,
+    Pixels, ScrollHandle, Styled, WeakFocusHandle, Window, canvas, div, point, px,
 };
 
 use crate::theme::Theme;
 
-/// How far the ring reaches out of its control.
+/// How wide the ring is.
 const RING_WIDTH: Pixels = px(3.);
-/// How soft the outer edge of the ring is. The renderer draws nothing for
-/// a shadow without any blur.
-const RING_EDGE: Pixels = px(0.5);
 /// The room kept between a control scrolled into sight and the edge of
 /// its page.
 const SIGHT_MARGIN: Pixels = px(12.);
@@ -109,22 +106,40 @@ pub trait KeyboardStop: InteractiveElement + ParentElement + Styled {
     /// Makes the element the control `focus` stands for: Tab stops at it,
     /// Enter and Space press it, and it has the ring while Tab has put the
     /// focus on it.
-    fn keyboard_stop(self, focus: &FocusHandle, window: &Window, cx: &App) -> Self {
+    ///
+    /// The ring is a stroke around the control, as round as it, so that
+    /// what the control shows stays readable whatever its background. A
+    /// control that cuts off what lies outside it has the ring along the
+    /// inside of its edge instead.
+    fn keyboard_stop(mut self, focus: &FocusHandle, window: &Window, cx: &App) -> Self {
         let ringed = { cx.try_global::<KeyboardFocus>() }
             .and_then(|state| state.ringed.as_ref())
             .is_some_and(|ringed| ringed == focus && focus.is_focused(window));
-        let element = self.track_focus(focus);
         if !ringed {
-            return element;
+            return self.track_focus(focus);
         }
-        let ring = BoxShadow {
-            color: cx.global::<Theme>().colors.primary,
-            offset: point(px(0.), px(0.)),
-            blur_radius: RING_EDGE,
-            spread_radius: RING_WIDTH,
+        let style = self.style();
+        let radius = { style.corner_radii.top_left }
+            .map_or(px(0.), |radius| radius.to_pixels(window.rem_size()));
+        let clips = { [style.overflow.x, style.overflow.y] }
+            .iter()
+            .any(|overflow| overflow.is_some_and(|overflow| overflow != Overflow::Visible));
+        let (reach, radius) = if clips {
+            (px(0.), radius)
+        } else {
+            (RING_WIDTH, radius + RING_WIDTH)
         };
-        element
-            .shadow(vec![ring])
+        let ring = div()
+            .absolute()
+            .top(-reach)
+            .left(-reach)
+            .right(-reach)
+            .bottom(-reach)
+            .rounded(radius)
+            .border(RING_WIDTH)
+            .border_color(cx.global::<Theme>().colors.primary);
+        self.track_focus(focus)
+            .child(ring)
             .child(canvas(reveal, |_, _, _, _| {}).absolute().size_full())
     }
 }
