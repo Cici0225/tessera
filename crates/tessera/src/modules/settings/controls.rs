@@ -21,8 +21,8 @@ use gpui::{
 
 use super::{
     Across, CHIP_HEIGHT, CHIP_MARK, CHIP_TINT, Control, Face, ICON_LESS, ICON_MORE, ICON_REMOVE,
-    LIFTED, Lifted, Offer, SMALL_BUTTON, Section, Settings, Stack, card, chip_padding, line_of,
-    note, stepper_room, wrap,
+    LIFTED, Lacking, Lifted, Offer, SMALL_BUTTON, Section, Settings, Stack, card, chip_padding,
+    line_of, note, stepper_room, wrap,
 };
 use crate::config::Config;
 use crate::config::edit::ConfigFile;
@@ -194,7 +194,7 @@ pub(super) struct DeclaredState {
     /// The card that was asked for, lit while the light fades.
     lit: Option<(String, Spring)>,
     /// The card to bring into sight once it is drawn.
-    seek: Option<String>,
+    pub(super) seek: Option<String>,
     /// The page of cards, scrolled to that card.
     pub(super) scroll: ScrollHandle,
 }
@@ -465,7 +465,7 @@ impl Settings {
 
     /// Brings the card at `place` of the page into sight if it is the card
     /// of `item` that was asked for.
-    fn seek(&mut self, item: &str, place: usize) {
+    pub(super) fn seek(&mut self, item: &str, place: usize) {
         if self.declared.seek.as_deref() == Some(item) {
             self.declared.scroll.scroll_to_item(place);
             self.declared.seek = None;
@@ -830,12 +830,25 @@ impl Settings {
             offers.push(self.control(Control::AddLayer(stack, index), face, window, cx));
         }
         let texts = stack.texts();
-        let mut section =
-            card(&theme, language.say(texts.title)).child(note(&theme, language.say(texts.about)));
-        section = match (stacked.is_empty(), offers.is_empty()) {
-            (true, true) => section.child(note(&theme, language.say(texts.nothing))),
-            (true, false) => section.child(note(&theme, language.say(texts.empty))),
-            (false, _) => section.child(wrap(&theme).children(stacked)),
+        let section = card(&theme, language.say(texts.title));
+        if stacked.is_empty() && offers.is_empty() {
+            let lacking = match texts.nothing {
+                Lacking::Said(said) => note(&theme, language.say(said)).into_any_element(),
+                Lacking::Market(kind) => {
+                    let face = Face::Chip {
+                        text: language.say("Open the marketplace").into(),
+                        selected: false,
+                    };
+                    let open = self.control(Control::Market(kind), face, window, cx);
+                    wrap(&theme).child(open).into_any_element()
+                }
+            };
+            return section.child(lacking).into_any_element();
+        }
+        let mut section = section.child(note(&theme, language.say(texts.about)));
+        section = match stacked.is_empty() {
+            true => section.child(note(&theme, language.say(texts.empty))),
+            false => section.child(wrap(&theme).children(stacked)),
         };
         if !offers.is_empty() {
             section = section

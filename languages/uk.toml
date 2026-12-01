@@ -862,7 +862,7 @@ short-weekdays = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Нд"]
 # integration of wave 2: the icon packs in the settings.
 "The icon packs in use, in order: the first that has an icon for a program or a kind of file gives it." = "Набори значків, що використовуються, по черзі: значок дає перший набір, у якому він є для програми або типу файлів."
 "No icon pack is in use." = "Набори значків не використовуються."
-"No icon pack is installed; the marketplace offers them." = "Набори значків не встановлено; їх пропонує крамниця."
+"Open the marketplace" = "Відкрити крамницю"
 "Use an icon pack" = "Використовувати набір значків"
 
 # integration of wave 2: the shortcuts of extensions in the settings.

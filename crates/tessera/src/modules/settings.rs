@@ -25,6 +25,7 @@ use gpui::{
 use crate::config::edit::{CardLength, ConfigFile, DEEDS, LAYOUTS, Place, Slot};
 use crate::config::{Config, Displays, Hiding, SurfaceConfig, WidgetSpec, config_dir};
 use crate::desk::{CardConfig, Corner};
+use crate::extension::registry::Kind as Offered;
 use crate::flyout::FlyoutPlace;
 use crate::i18n::Language;
 use crate::icons::AppIcons;
@@ -773,6 +774,8 @@ enum Control {
     DropLayer(Stack, usize),
     /// Moves what is at this place of the stack up it, or down.
     ShiftLayer(Stack, usize, bool),
+    /// Shows the marketplace at what it offers of this kind.
+    Market(Offered),
 }
 
 /// What the settings keep in an order of its own, changed by the same
@@ -791,10 +794,18 @@ struct StackTexts {
     about: &'static str,
     /// Said when the stack holds nothing.
     empty: &'static str,
-    /// Said when it holds nothing and nothing can be put on it.
-    nothing: &'static str,
+    /// Shown, alone, when it holds nothing and nothing can be put on it.
+    nothing: Lacking,
     /// Over what can be put on it.
     add: &'static str,
+}
+
+/// What a card shows when there is nothing in it and nothing to put in it.
+#[derive(Clone, Copy)]
+enum Lacking {
+    Said(&'static str),
+    /// A button that shows the marketplace at what it offers of a kind.
+    Market(Offered),
 }
 
 impl Stack {
@@ -812,14 +823,14 @@ impl Stack {
                 title: "Layers",
                 about: "Themes stacked over the theme, in order: each changes only what it sets, and the last one wins.",
                 empty: "Nothing is stacked over the theme.",
-                nothing: "Nothing is stacked over the theme.",
+                nothing: Lacking::Said("Nothing is stacked over the theme."),
                 add: "Add a layer",
             },
             Self::IconPacks => StackTexts {
                 title: "Icon packs",
                 about: "The icon packs in use, in order: the first that has an icon for a program or a kind of file gives it.",
                 empty: "No icon pack is in use.",
-                nothing: "No icon pack is installed; the marketplace offers them.",
+                nothing: Lacking::Market(Offered::IconPack),
                 add: "Use an icon pack",
             },
         }
@@ -1334,6 +1345,25 @@ impl Settings {
         cx.notify();
     }
 
+    /// Shows the part whose marketplace offers `kind`, at its tab, with
+    /// the marketplace brought into sight.
+    fn show_market(&mut self, kind: Offered, cx: &mut Context<Self>) {
+        let offers = |section: &Section| {
+            section
+                .market()
+                .is_some_and(|kinds| kinds.contains(&kind.name()))
+        };
+        let Some(section) = Section::ALL.into_iter().find(offers) else {
+            return;
+        };
+        self.show(section, cx);
+        let market = self.markets.get(&section).cloned();
+        if let Some(market) = market.and_then(|market| market.downcast::<Marketplace>().ok()) {
+            market.update(cx, |market, cx| market.show_kind(kind, cx));
+            self.declared.seek = Some(MARKETPLACE_WIDGET.to_owned());
+        }
+    }
+
     fn act(&mut self, control: &Control, cx: &mut Context<Self>) {
         // An answer taken from a menu closes it; its opener closes it too,
         // below.
@@ -1349,6 +1379,7 @@ impl Settings {
         }
         match *control {
             Control::Section(section) => self.show(section, cx),
+            Control::Market(kind) => self.show_market(kind, cx),
             Control::Quit => cx.quit(),
             Control::Restart => crate::shell::restart(cx),
             Control::Layout(index) => {
@@ -2645,9 +2676,10 @@ impl Render for Settings {
             let (wide, shared) = self.cards(&config, window, cx);
             let count = wide.len() + shared.len() + 1;
             let before = wide.len();
+            let columned = !shared.is_empty();
             let wide = wide.into_iter().enumerate();
             page = page.children(wide.map(|(index, card)| arriving(index, count, card)));
-            if !shared.is_empty() {
+            if columned {
                 let columns = masonry(shared).map(|column| {
                     let cards = column.into_iter();
                     let cards = cards.map(|(index, card)| arriving(before + index, count, card));
@@ -2670,6 +2702,8 @@ impl Render for Settings {
             // The marketplace follows the cards, in the one scroll of the
             // page.
             if let Some(market) = self.markets.get(&self.section).cloned() {
+                let place = usize::from(self.failure.is_some()) + before + usize::from(columned);
+                self.seek(MARKETPLACE_WIDGET, place);
                 page = page.child(arriving(count - 1, count, market.into_any_element()));
             }
         }

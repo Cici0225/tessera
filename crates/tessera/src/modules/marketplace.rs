@@ -534,6 +534,14 @@ impl Marketplace {
         }
     }
 
+    /// Shows the tab of `kind`, where the marketplace has one.
+    pub fn show_kind(&mut self, kind: Kind, cx: &mut Context<Self>) {
+        if self.kinds.contains(&kind) {
+            self.kind = kind;
+            cx.notify();
+        }
+    }
+
     /// Learns, away from the user interface, whether links are handed to
     /// this Tessera.
     fn ask_about_links(&mut self, cx: &mut Context<Self>) {
@@ -1297,10 +1305,7 @@ impl Marketplace {
                     false => theme.colors.on_surface_variant,
                 })
                 .bg(state_layer(theme, base, state))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.kind = kind;
-                    cx.notify();
-                }))
+                .on_click(cx.listener(move |this, _, _, cx| this.show_kind(kind, cx)))
                 .child(label);
             Interaction::track(tab, cx, move |this: &mut Self| this.tabs.get_mut(index))
                 .into_any_element()

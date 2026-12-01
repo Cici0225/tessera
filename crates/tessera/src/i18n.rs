@@ -1614,10 +1614,7 @@ const RUSSIAN: &[(&str, &str)] = &[
         "Используемые наборы значков по порядку: значок даёт первый набор, в котором он есть для программы или типа файлов.",
     ),
     ("No icon pack is in use.", "Наборы значков не используются."),
-    (
-        "No icon pack is installed; the marketplace offers them.",
-        "Наборы значков не установлены; их предлагает магазин.",
-    ),
+    ("Open the marketplace", "Открыть магазин"),
     ("Use an icon pack", "Использовать набор значков"),
     // integration of wave 2: the shortcuts of extensions in the settings.
     ("Shortcuts", "Сочетания клавиш"),
