@@ -186,10 +186,10 @@ pub struct Shape {
 
 impl Shape {
     /// The radius of a corner that lies `inset` inside a corner of radius
-    /// `outer`, so that the two curves stay the same distance apart; no
-    /// less than `small`, so that a deep surface does not go square.
-    pub fn within(&self, outer: Pixels, inset: Pixels) -> Pixels {
-        (outer - inset).max(self.small.min(outer))
+    /// `outer`, so that the two curves stay the same distance apart; square
+    /// where the inset is as deep as the outer curve.
+    pub fn within(outer: Pixels, inset: Pixels) -> Pixels {
+        (outer - inset).max(px(0.))
     }
 }
 
@@ -420,13 +420,13 @@ impl Theme {
     /// The corners of a card laid on a floating panel, at the panel's
     /// padding from its edge, as the cards of the settings are.
     pub fn card_radius(&self) -> Pixels {
-        self.shape.within(self.shape.large, self.spacing.medium)
+        Shape::within(self.shape.large, self.spacing.medium)
     }
 
     /// The corners of a surface laid inside a card, at the card's padding
     /// from its edge.
     pub fn in_card_radius(&self) -> Pixels {
-        self.shape.within(self.card_radius(), self.spacing.medium)
+        Shape::within(self.card_radius(), self.spacing.medium)
     }
 
     /// `fill` as the field behind a widget of a bar has it: itself, or
@@ -1229,14 +1229,8 @@ mod tests {
 
     #[test]
     fn a_nested_corner_follows_the_one_around_it() {
-        let shape = Theme::default().shape;
-        assert_eq!(shape.within(px(28.), px(16.)), px(12.));
-        assert_eq!(shape.within(px(12.), px(16.)), shape.small);
-        let square = Shape {
-            small: px(0.),
-            ..shape
-        };
-        assert_eq!(square.within(px(0.), px(16.)), px(0.));
+        assert_eq!(Shape::within(px(28.), px(16.)), px(12.));
+        assert_eq!(Shape::within(px(12.), px(16.)), px(0.));
     }
 
     #[test]

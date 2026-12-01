@@ -19,7 +19,7 @@ use crate::i18n::Language;
 use crate::motion::{Interaction, Spring};
 use crate::platform::{NativeSurface, ScreenEdge};
 use crate::popup::{PopupAnchor, floating_panel, open_floating, retire_floating};
-use crate::theme::Theme;
+use crate::theme::{Shape, Theme};
 use crate::ui::{advance_width, icon, one_line, release_hover, state_layer};
 
 /// The least a menu is wide, in logical pixels, however short its entries.
@@ -407,7 +407,7 @@ impl MenuView {
             .items_center()
             .gap(theme.spacing.medium)
             // Concentric with the panel, which holds the lines at its padding.
-            .rounded(theme.shape.within(theme.shape.large, theme.spacing.small));
+            .rounded(Shape::within(theme.shape.large, theme.spacing.small));
         if let Some(MenuEntry {
             deed: Deed::Name, ..
         }) = entry
