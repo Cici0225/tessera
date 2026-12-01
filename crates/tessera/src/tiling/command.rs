@@ -70,6 +70,11 @@ pub fn parse_command(words: &[&str]) -> Result<TilingCommand, String> {
         ["reset"] => Ok(TilingCommand::Reset),
         ["width", word] => more(word, "width").map(TilingCommand::Width),
         ["height", word] => more(word, "height").map(TilingCommand::Height),
+        ["reserve"] => {
+            Err("`reserve` is followed by `left`, `right`, `up`, `down` or `float`".to_owned())
+        }
+        ["split"] => Err("`split` is followed by `horizontal` or `vertical`".to_owned()),
+        [what @ ("width" | "height")] => Err(format!("`{what}` is followed by `more` or `less`")),
         ["reserve", "float"] => Ok(TilingCommand::Reserve(Reserve::Float)),
         ["reserve", side] => match Toward::parse(side) {
             Some(side) => Ok(TilingCommand::Reserve(Reserve::Side(side))),
