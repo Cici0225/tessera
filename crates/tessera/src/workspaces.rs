@@ -155,9 +155,10 @@ impl WorkspacesConfig {
     }
 
     /// Whether Tessera keeps workspaces of its own rather than the virtual
-    /// desktops of Windows.
+    /// desktops of Windows: `own` names a usable number of them.
     pub fn owns(&self) -> bool {
-        self.own.is_some()
+        self.own
+            .is_some_and(|count| (FEWEST..=MOST).contains(&count))
     }
 
     /// The same, with `count` workspaces of Tessera's own where it names
@@ -188,7 +189,7 @@ impl WorkspacesConfig {
     /// counts as none.
     fn count(&self) -> Option<usize> {
         let count = self.own?;
-        if !(FEWEST..=MOST).contains(&count) {
+        if !self.owns() {
             report!(
                 "`workspaces.own` is not a number from {FEWEST} to {MOST}, so the workspaces are the virtual desktops of Windows"
             );

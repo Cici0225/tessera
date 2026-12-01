@@ -2997,6 +2997,7 @@ mod tests {
         assert!(shown("Gap", "[tiling]\nenabled = true"));
         assert!(!shown("Keys with a digit", ""));
         assert!(shown("Keys with a digit", "[workspaces]\nown = 3"));
+        assert!(!shown("Keys with a digit", "[workspaces]\nown = 0"));
         assert!(!shown("Where flyouts appear", "[flyout]\nvolume = false"));
         assert!(shown("Where flyouts appear", "[flyout]\nlocks = true"));
     }
