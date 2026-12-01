@@ -18,7 +18,12 @@ const PRIMARY_CHROMA: f32 = 0.11;
 const SECONDARY_CHROMA: f32 = 0.045;
 const NEUTRAL_CHROMA: f32 = 0.012;
 const NEUTRAL_VARIANT_CHROMA: f32 = 0.022;
+const TERTIARY_CHROMA: f32 = 0.075;
 const ERROR_CHROMA: f32 = 0.17;
+
+/// How far round the hue circle, in radians, the tertiary palette lies
+/// from the others, as Material 3 places it: a sixth of a turn.
+const TERTIARY_TURN: f32 = std::f32::consts::TAU / 6.;
 
 /// The red the error palette is built from whatever the seed: the error
 /// color of the Material 3 baseline scheme.
@@ -32,10 +37,11 @@ const GRAY_SEED: f32 = 0.01;
 pub fn roles(seed: [u8; 3], light: bool) -> ColorRoles {
     let (hue, chroma) = hue_of(seed);
     let colorful = chroma >= GRAY_SEED;
-    let role = |chroma: f32, tone: f32| {
+    let role_at = |hue: f32, chroma: f32, tone: f32| {
         let chroma = if colorful { chroma } else { 0. };
         rgb(color(hue, chroma, tone)).into()
     };
+    let role = |chroma: f32, tone: f32| role_at(hue, chroma, tone);
     // The tones of the Material 3 schemes.
     let tone = |dark: f32, in_light: f32| if light { in_light } else { dark };
     ColorRoles {
@@ -48,6 +54,7 @@ pub fn roles(seed: [u8; 3], light: bool) -> ColorRoles {
         primary: role(PRIMARY_CHROMA, tone(80., 40.)),
         on_primary: role(PRIMARY_CHROMA, tone(20., 100.)),
         secondary_container: role(SECONDARY_CHROMA, tone(30., 90.)),
+        tertiary: role_at(hue + TERTIARY_TURN, TERTIARY_CHROMA, tone(80., 40.)),
         error: rgb(color(hue_of(ERROR_SEED).0, ERROR_CHROMA, tone(80., 40.))).into(),
     }
 }
@@ -191,6 +198,25 @@ mod tests {
             let off = turn.min(std::f32::consts::TAU - turn);
             assert!(off < 0.05, "{packed:06x} left the hue by {off}");
         }
+    }
+
+    #[test]
+    fn the_tertiary_role_lies_a_sixth_of_a_turn_on_and_is_calmer() {
+        let seed = [0xf5, 0xa6, 0x23];
+        let amber = roles(seed, false);
+        let lab = |color: gpui::Hsla| {
+            let color = color.to_rgb();
+            oklab([color.r, color.g, color.b].map(linear))
+        };
+        let ([_, a, b], [_, turned_a, turned_b]) = (lab(amber.primary), lab(amber.tertiary));
+        assert!(turned_a.hypot(turned_b) < a.hypot(b));
+        let turn = (turned_b.atan2(turned_a) - b.atan2(a)).rem_euclid(std::f32::consts::TAU);
+        assert!((turn - TERTIARY_TURN).abs() < 0.05, "turned by {turn}");
+        let gray = roles([0x80, 0x80, 0x80], false).tertiary.to_rgb();
+        assert!(
+            gray.r == gray.g && gray.g == gray.b,
+            "a gray seed gave a hue"
+        );
     }
 
     #[test]

@@ -775,7 +775,6 @@ short-weekdays = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Нд"]
 "The installed fonts are being read." = "Читаються встановлені шрифти."
 "The widgets of a bar stand on the wallpaper without fields behind them." = "Віджети панелі стоять на шпалерах без полів за ними."
 "Themes stacked over the theme, in order: each changes only what it sets, and the last one wins." = "Теми, накладені поверх теми по черзі: кожна змінює лише те, що задає, і перемагає остання."
-"This extension declares no settings; what it reads is written in config.toml." = "Це розширення не оголошує налаштувань; те, що воно читає, пишеться в config.toml."
 "This theme declares no settings." = "Ця тема не оголошує налаштувань."
 "Value" = "Значення"
 # Wave 2, extension-api: what an extension asks to be allowed.

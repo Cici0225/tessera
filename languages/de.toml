@@ -774,7 +774,6 @@ short-weekdays = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
 "The installed fonts are being read." = "Die installierten Schriftarten werden gelesen."
 "The widgets of a bar stand on the wallpaper without fields behind them." = "Die Widgets einer Leiste stehen ohne Felder dahinter auf dem Hintergrund."
 "Themes stacked over the theme, in order: each changes only what it sets, and the last one wins." = "Designs, der Reihe nach über das Design gelegt: jedes ändert nur, was es festlegt, und das letzte gewinnt."
-"This extension declares no settings; what it reads is written in config.toml." = "Diese Erweiterung gibt keine Einstellungen an; was sie liest, steht in config.toml."
 "This theme declares no settings." = "Dieses Design gibt keine Einstellungen an."
 "Value" = "Wert"
 # Wave 2, extension-api: what an extension asks to be allowed.

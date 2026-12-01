@@ -988,6 +988,9 @@ pub struct Installed {
     pub widgets: Vec<String>,
     /// The version a registry gave it; `None` if it was put there by hand.
     pub version: Option<String>,
+    /// Whether the settings have a card for it, as an extension that
+    /// declares settings or keys has.
+    pub configurable: bool,
     /// The directory of an extension or an icon pack, or the file of the
     /// others.
     place: PathBuf,
@@ -1021,6 +1024,7 @@ impl Installed {
                     .iter()
                     .map(|widget| manifest.qualified(&widget.name))
                     .collect(),
+                configurable: manifest.configurable(),
                 id: manifest.id,
                 version: receipt.map(|receipt| receipt.version),
                 place: directory,
@@ -1044,6 +1048,7 @@ impl Installed {
                 id: directory.file_name()?.to_str()?.to_owned(),
                 widgets: Vec::new(),
                 version: receipt.map(|receipt| receipt.version),
+                configurable: false,
                 place: directory,
                 kind: Kind::IconPack,
                 permissions: None,
@@ -1070,6 +1075,7 @@ impl Installed {
                 id: file.file_stem()?.to_str()?.to_owned(),
                 widgets: Vec::new(),
                 version: receipt.map(|receipt| receipt.version),
+                configurable: false,
                 place: file,
                 kind,
                 permissions: None,

@@ -8,8 +8,8 @@
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, Div, FontWeight, Hsla, IntoElement, ParentElement, Pixels, SharedString, Styled,
-    div, img, px,
+    AnyElement, App, Bounds, Div, FontWeight, Hsla, IntoElement, ParentElement, Pixels,
+    SharedString, Styled, Window, canvas, div, fill, img, point, px, size,
 };
 
 use super::options::{Layout, Side};
@@ -42,25 +42,11 @@ const OVERLAY_SIZE: f32 = 0.42;
 /// How large the mark of attention is, as a part of the indicator.
 const ATTENTION_DOT: f32 = 1.6;
 
-/// The part of the hue circle that the tertiary color lies from the
-/// primary one, as Material 3 places it.
-const TERTIARY_TURN: f32 = 1. / 6.;
-
-/// The theme has no tertiary role yet: it is the primary color turned
-/// along the hue circle, as light and as colorful.
-pub fn tertiary(theme: &Theme) -> Hsla {
-    let primary = theme.colors.primary;
-    Hsla {
-        h: (primary.h + TERTIARY_TURN).fract(),
-        ..primary
-    }
-}
-
 /// The color of progress in `state`.
 pub fn progress_color(theme: &Theme, state: ProgressState) -> Hsla {
     match state {
         ProgressState::Normal | ProgressState::Indeterminate => theme.colors.primary,
-        ProgressState::Paused => tertiary(theme),
+        ProgressState::Paused => theme.colors.tertiary,
         ProgressState::Error => theme.colors.error,
     }
 }
@@ -88,11 +74,12 @@ pub fn pulse(phase: f32) -> f32 {
 }
 
 /// The background of a button that asks for attention, `amount` of the
-/// way there, at the strength `pulse`.
+/// way there, at the strength `pulse`: it pulses toward the container the
+/// primary color reads on, so that the dot of attention stays clear of it.
 pub fn attention_background(theme: &Theme, base: Hsla, amount: f32, pulse: f32) -> Hsla {
     mix(
         base,
-        tertiary(theme),
+        theme.colors.secondary_container,
         amount.clamp(0., 1.) * ATTENTION_TINT * pulse,
     )
 }
@@ -258,22 +245,35 @@ pub fn indicator(
 
 /// The mark of a window that asks for attention, `amount` of the way
 /// shown: a dot on the side away from the indicator in a row, and at the
-/// top of the side of the marks in a column.
+/// top of the side of the marks in a column. It is drawn on whole pixels
+/// of the display, its width and its place, so that the smoothing of its
+/// edge does not stretch it more one way than the other.
 pub fn attention_dot(theme: &Theme, edge: Edge, amount: f32) -> AnyElement {
-    let size = theme.dock.indicator_height * ATTENTION_DOT * amount.clamp(0., 1.2);
+    let diameter = theme.dock.indicator_height * ATTENTION_DOT * amount.clamp(0., 1.2);
     let inset = indicator_inset(theme);
-    let dot = div()
+    let color = theme.colors.primary.opacity(amount.clamp(0., 1.));
+    let paint = move |button: Bounds<Pixels>, (), window: &mut Window, _: &mut App| {
+        let scale = window.scale_factor();
+        let whole = |length: Pixels| px((length / px(1.) * scale).round() / scale);
+        let diameter = whole(diameter);
+        let left = match edge {
+            Edge::Bottom => button.center().x - diameter / 2.,
+            Edge::Left => button.left() + inset,
+            Edge::Right => button.right() - inset - diameter,
+        };
+        let top = match edge {
+            Edge::Bottom => button.top() + inset,
+            Edge::Left | Edge::Right => button.top() + inset * 2.,
+        };
+        let dot = Bounds::new(point(whole(left), whole(top)), size(diameter, diameter));
+        window.paint_quad(fill(dot, color).corner_radii(diameter / 2.));
+    };
+    canvas(|_, _, _| {}, paint)
         .absolute()
-        .size(size)
-        .rounded(theme.shape.full)
-        .bg(tertiary(theme))
-        .opacity(amount.clamp(0., 1.));
-    match edge {
-        Edge::Bottom => dot.top(inset).left_0().right_0().mx_auto(),
-        Edge::Left => dot.left(inset).top(inset * 2.),
-        Edge::Right => dot.right(inset).top(inset * 2.),
-    }
-    .into_any_element()
+        .top_0()
+        .left_0()
+        .size_full()
+        .into_any_element()
 }
 
 /// The overlay icon an application gives its button, at its lower right,
@@ -311,13 +311,5 @@ mod tests {
         assert!(pulse(0.99) < 0.01);
         let quarter = phase(Duration::from_millis(1500), PULSE);
         assert!((quarter - 0.25).abs() < 0.001);
-    }
-
-    #[test]
-    fn the_tertiary_color_keeps_the_lightness_of_the_primary() {
-        let theme = Theme::default();
-        let primary = theme.colors.primary;
-        assert_eq!(tertiary(&theme).l, primary.l);
-        assert_ne!(tertiary(&theme).h, primary.h);
     }
 }

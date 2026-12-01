@@ -11,19 +11,22 @@ use std::sync::Arc;
 
 use gpui::{
     App, Bounds, Context, FontWeight, Global, InteractiveElement, IntoElement, ParentElement,
-    Render, RenderImage, SharedString, StatefulInteractiveElement, Styled, Subscription, Window,
-    WindowHandle, div, img, point, px, size,
+    Pixels, Render, RenderImage, SharedString, StatefulInteractiveElement, Styled, Subscription,
+    Window, WindowHandle, div, img, point, px, size,
 };
 
 use crate::i18n::Language;
 use crate::motion::{Interaction, Spring};
 use crate::platform::{NativeSurface, ScreenEdge};
 use crate::popup::{PopupAnchor, floating_panel, open_floating, retire_floating};
-use crate::theme::Theme;
-use crate::ui::{icon, one_line, release_hover, state_layer};
+use crate::theme::{Shape, Theme};
+use crate::ui::{advance_width, icon, one_line, release_hover, state_layer};
 
-/// The width of a menu, in logical pixels.
-const WIDTH: f32 = 208.;
+/// The least a menu is wide, in logical pixels, however short its entries.
+const MIN_WIDTH: f32 = 208.;
+
+/// The most a menu is wide, in logical pixels; a longer label is cut off.
+const MAX_WIDTH: f32 = 320.;
 
 /// The height of an entry.
 const ROW_HEIGHT: f32 = 36.;
@@ -115,6 +118,16 @@ impl MenuEntry {
         self
     }
 
+    /// The mark at the end of the entry: that it holds a further list, or
+    /// that it is what is chosen now.
+    fn trailing(&self) -> Option<&'static str> {
+        match (&self.deed, self.checked) {
+            (Deed::Open(_), _) => Some(ICON_MORE),
+            (_, true) => Some(ICON_CHECKED),
+            _ => None,
+        }
+    }
+
     /// Whether the entry is worth a line: a further list without entries
     /// is not.
     fn offered(&self) -> bool {
@@ -160,13 +173,15 @@ impl Menus {
             return;
         }
         cx.global_mut::<Self>().opened += 1;
-        let frame = anchor.frame(WIDTH, height_of(entries.len(), cx));
+        let width = width_of(entries.iter().map(Some), cx);
+        let height = height_of(entries.len(), cx);
+        let frame = anchor.frame(width, height);
         let rough = Bounds {
             origin: point(
                 px(frame.left as f32 / anchor.scale),
                 px(frame.top as f32 / anchor.scale),
             ),
-            size: size(px(WIDTH), px(height_of(entries.len(), cx))),
+            size: size(px(width), px(height)),
         };
         let opened = open_floating(rough, anchor.display_id, true, cx, |window, cx| {
             let adopted = NativeSurface::of(window).and_then(|native| {
@@ -206,15 +221,66 @@ fn height_of(rows: usize, cx: &App) -> f32 {
     let theme = cx.global::<Theme>();
     let padding = theme.spacing.small / px(1.);
     let gap = theme.spacing.tiny / px(1.);
-    extent(rows, padding, gap).1
+    extent(rows, padding, gap)
 }
 
-/// The logical width and height of the panel of a menu of `rows` entries,
-/// `gap` apart and `padding` from its border.
-fn extent(rows: usize, padding: f32, gap: f32) -> (f32, f32) {
+/// The logical height of the panel of a menu of `rows` entries, `gap`
+/// apart and `padding` from its border.
+fn extent(rows: usize, padding: f32, gap: f32) -> f32 {
     let rows = rows.min(ROWS_SHOWN) as f32;
-    let height = rows * ROW_HEIGHT + (rows - 1.).max(0.) * gap + padding * 2.;
-    (WIDTH, height)
+    rows * ROW_HEIGHT + (rows - 1.).max(0.) * gap + padding * 2.
+}
+
+/// The glyph and the label of a line that shows `entry`, or of the way
+/// back where `entry` is `None`.
+fn face(entry: Option<&MenuEntry>, language: Language) -> (&'static str, SharedString) {
+    match entry {
+        Some(entry) => (entry.glyph, entry.label.clone()),
+        None => (ICON_BACK, language.say("Back").into()),
+    }
+}
+
+/// The logical width of the panel of a menu that shows `lines`, an entry
+/// each or `None` for the way back: as wide as its widest line laid out as
+/// [`MenuView::line`] lays it out, within [`MIN_WIDTH`] and [`MAX_WIDTH`].
+///
+/// A menu is placed before its window is drawn, so the lines are measured
+/// by the advances of their characters rather than shaped; the label of a
+/// line still cuts itself off where that falls short.
+fn width_of<'a>(lines: impl IntoIterator<Item = Option<&'a MenuEntry>>, cx: &App) -> f32 {
+    let theme = cx.global::<Theme>();
+    let language = Language::of(cx);
+    let typography = theme.typography;
+    let size = typography.label_size;
+    let label = |text: &str, weight| advance_width(text, typography.family, weight, size, cx);
+    let glyph =
+        |glyph: &str| advance_width(glyph, typography.icon_family, FontWeight::NORMAL, size, cx);
+    let gap = theme.spacing.medium;
+    let line = |entry: Option<&MenuEntry>| {
+        let (lead, text) = face(entry, language);
+        let Some(entry) = entry else {
+            return glyph(lead) + gap + label(&text, FontWeight::NORMAL);
+        };
+        if let Deed::Name = entry.deed {
+            return label(&text, FontWeight::MEDIUM);
+        }
+        let lead = match entry.picture {
+            Some(_) => size * PICTURE_SIZE,
+            None => glyph(lead),
+        };
+        let ends = { entry.trailing() }
+            .into_iter()
+            .chain(entry.aside.as_ref().map(|(glyph, _)| *glyph));
+        lead + gap
+            + label(&text, FontWeight::NORMAL)
+            + ends.fold(px(0.), |width, end| width + gap + glyph(end))
+    };
+    let widest = lines.into_iter().map(line).fold(px(0.), Pixels::max);
+    // The padding of a line on both sides, then that of the panel.
+    let padding = (gap + theme.spacing.small) * 2.;
+    ((widest + padding) / px(1.))
+        .ceil()
+        .clamp(MIN_WIDTH, MAX_WIDTH)
 }
 
 /// The root view of a menu window.
@@ -292,7 +358,13 @@ impl MenuView {
         self.rows = (0..self.lines())
             .map(|_| Interaction::new(&motion))
             .collect();
-        let frame = self.anchor.frame(WIDTH, height_of(self.lines(), cx));
+        let shown = self
+            .levels
+            .last()
+            .map_or(&[][..], |entries| entries.as_slice());
+        let back = (self.levels.len() > 1).then_some(None);
+        let width = width_of(back.into_iter().chain(shown.iter().map(Some)), cx);
+        let frame = self.anchor.frame(width, height_of(self.lines(), cx));
         match NativeSurface::of(window) {
             // The window learns its new size only if it is given while
             // nothing of the user interface is being worked on.
@@ -325,11 +397,7 @@ impl MenuView {
         window: &Window,
         cx: &mut Context<Self>,
     ) -> gpui::AnyElement {
-        let language = Language::of(cx);
-        let (glyph, label) = match entry {
-            Some(entry) => (entry.glyph, entry.label.clone()),
-            None => (ICON_BACK, language.say("Back").into()),
-        };
+        let (glyph, label) = face(entry, Language::of(cx));
         let row = div()
             .id(("menu-entry", index))
             .h(px(ROW_HEIGHT))
@@ -338,7 +406,8 @@ impl MenuView {
             .flex()
             .items_center()
             .gap(theme.spacing.medium)
-            .rounded(theme.shape.medium);
+            // Concentric with the panel, which holds the lines at its padding.
+            .rounded(Shape::within(theme.shape.large, theme.spacing.small));
         if let Some(MenuEntry {
             deed: Deed::Name, ..
         }) = entry
@@ -351,11 +420,7 @@ impl MenuView {
         }
         let state = self.rows[index].state(window);
         let deed = entry.map(|entry| entry.deed.clone());
-        let trailing = match (&deed, entry.is_some_and(|entry| entry.checked)) {
-            (Some(Deed::Open(_)), _) => Some(ICON_MORE),
-            (_, true) => Some(ICON_CHECKED),
-            _ => None,
-        };
+        let trailing = entry.and_then(MenuEntry::trailing);
         let row = row.bg(state_layer(theme, theme.colors.surface_container, state));
         let row = match deed {
             // What the entry does runs outside this view, which it may
@@ -451,8 +516,8 @@ mod tests {
 
     #[test]
     fn a_menu_is_as_tall_as_its_entries_and_what_is_between_them() {
-        assert_eq!(extent(1, 8., 4.), (WIDTH, 52.));
-        assert_eq!(extent(3, 8., 4.), (WIDTH, 132.));
+        assert_eq!(extent(1, 8., 4.), 52.);
+        assert_eq!(extent(3, 8., 4.), 132.);
         assert_eq!(extent(40, 8., 4.), extent(ROWS_SHOWN, 8., 4.));
     }
 

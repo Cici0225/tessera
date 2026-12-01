@@ -26,7 +26,8 @@ const SWITCH_HEIGHT: f32 = 24.;
 const SWITCH_DOT: f32 = 16.;
 
 /// A row of a list: an icon, then a title over a note. `lit` marks the row
-/// of what is in use. What is added to it comes after the text.
+/// of what is in use. What is added to it comes after the text. It lies on
+/// a floating panel, as a card does, and is rounded as one.
 pub fn list_row(
     theme: &Theme,
     glyph: &'static str,
@@ -49,7 +50,7 @@ pub fn list_row(
         .flex()
         .items_center()
         .gap(theme.spacing.medium)
-        .rounded(theme.shape.medium)
+        .rounded(theme.card_radius())
         .bg(ground)
         .child(icon(theme, glyph).flex_none().text_color(mark))
         .child(

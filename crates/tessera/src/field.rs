@@ -166,6 +166,13 @@ pub struct TextField {
 }
 
 impl TextField {
+    /// How much of the width of a field without a glyph is not its text:
+    /// its padding on both sides, and the gap its placeholder keeps from
+    /// the caret.
+    pub fn frame_width(theme: &Theme) -> Pixels {
+        theme.spacing.medium * 2. + PLACEHOLDER_GAP
+    }
+
     pub fn new(placeholder: SharedString, cx: &mut App) -> Self {
         Self {
             line: Line::default(),
@@ -640,7 +647,6 @@ impl Render for TextField {
             .flex_1()
             .min_w_0()
             .overflow_hidden()
-            .keyboard_stop(&self.focus, window, cx)
             .cursor_text()
             .on_key_down(cx.listener(|this, event, _, cx| this.key_down(event, cx)))
             .on_mouse_down(
@@ -656,6 +662,7 @@ impl Render for TextField {
                 MouseButton::Left,
                 cx.listener(|this, _, _, _| this.dragging = false),
             )
+            // As much as `frame_width` counts.
             .px(theme.spacing.medium)
             .flex()
             .items_center()
@@ -664,6 +671,7 @@ impl Render for TextField {
             .bg(theme.colors.surface_container_highest)
             .children(glyph)
             .child(text)
+            .keyboard_stop(&self.focus, window, cx)
     }
 }
 

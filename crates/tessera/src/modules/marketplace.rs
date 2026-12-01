@@ -62,6 +62,10 @@ const SHOW_OPTION: &str = "show";
 /// The option that says in how many columns.
 const COLUMNS_OPTION: &str = "columns";
 
+/// How tall the note that stands in for the offers is, so that it reads as
+/// the place where they will show.
+const NOTE_HEIGHT: f32 = 160.;
+
 /// The size of the popup that follows a link.
 const LINK_POPUP_SIZE: (f32, f32) = (420., 320.);
 
@@ -651,7 +655,7 @@ impl Marketplace {
             .flex()
             .flex_col()
             .gap(theme.spacing.small)
-            .rounded(theme.shape.large)
+            .rounded(theme.card_radius())
             .bg(theme.colors.surface_container_highest)
             .child(header)
             .children(widgets);
@@ -975,13 +979,15 @@ impl Marketplace {
                 choices.push((1, Choice::other(label, Self::take_step)));
             }
             Kind::Wallpaper => choices.push((1, Choice::other("Apply", Self::take_step))),
-            // An installed extension has a card in the settings; a theme
-            // has one while it is in use.
-            Kind::Extension => choices.push((1, Choice::other("Settings", Self::open_settings))),
+            // An extension with settings or keys has a card in the
+            // settings; a theme has one while it is in use.
+            Kind::Extension if known.configurable => {
+                choices.push((1, Choice::other("Settings", Self::open_settings)));
+            }
             Kind::Theme if theme_in_use(&row.offer.id, cx) => {
                 choices.push((1, Choice::other("Settings", Self::open_settings)));
             }
-            Kind::Theme | Kind::TilingLayout => {}
+            Kind::Extension | Kind::Theme | Kind::TilingLayout => {}
         }
         if known.version.is_some() {
             choices.push((2, Choice::other("Remove", Self::ask_to_remove)));
@@ -1037,7 +1043,7 @@ impl Marketplace {
                 img(picture)
                     .w_full()
                     .h(BANNER_HEIGHT)
-                    .rounded(theme.shape.medium)
+                    .rounded(theme.in_card_radius())
                     .object_fit(ObjectFit::Cover)
             });
         let icon = picture.filter(|_| kind == Kind::Extension).map(|picture| {
@@ -1183,7 +1189,7 @@ impl Marketplace {
             .flex()
             .flex_col()
             .gap(theme.spacing.small)
-            .rounded(theme.shape.large)
+            .rounded(theme.card_radius())
             .bg(theme.colors.surface_container_highest)
             .children(banner)
             .child(header)
@@ -1208,6 +1214,55 @@ impl Marketplace {
         let rows = self.rows.iter();
         rows.filter(|row| row.offer.kind() == kind && row.has_update())
             .count()
+    }
+
+    /// The offers of the tab shown, dealt out over the columns, or what
+    /// stands in their place while there are none.
+    fn offered(
+        &self,
+        cards: Vec<AnyElement>,
+        reading: bool,
+        theme: &Theme,
+        language: Language,
+    ) -> AnyElement {
+        let note = |text: &'static str| {
+            div()
+                .h(px(NOTE_HEIGHT))
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_color(theme.colors.on_surface_variant)
+                .child(language.say(text))
+                .into_any_element()
+        };
+        match (cards.is_empty(), reading) {
+            (true, true) => note("Reading the registries…"),
+            (true, false) => note(nothing_offered(self.kind)),
+            (false, _) => {
+                // Dealt out like cards, so that the columns stay even.
+                let mut columns: Vec<Vec<AnyElement>> = Vec::new();
+                columns.resize_with(self.columns.max(1), Vec::new);
+                let count = columns.len();
+                for (index, card) in cards.into_iter().enumerate() {
+                    columns[index % count].push(card);
+                }
+                let columns = columns.into_iter().map(|cards| {
+                    div()
+                        .flex_1()
+                        .min_w(px(0.))
+                        .flex()
+                        .flex_col()
+                        .children(cards)
+                });
+                div()
+                    .w_full()
+                    .flex()
+                    .items_start()
+                    .gap(theme.spacing.medium)
+                    .children(columns)
+                    .into_any_element()
+            }
+        }
     }
 
     /// The tabs of the kinds, each with the number of its updates.
@@ -1368,54 +1423,8 @@ impl Render for Marketplace {
                 .child(self.control(2, label, false, Self::toggle_links, window, cx))
         });
 
-        let note = |text: &'static str| {
-            div()
-                .flex_1()
-                .flex()
-                .items_center()
-                .justify_center()
-                .text_color(theme.colors.on_surface_variant)
-                .child(language.say(text))
-                .into_any_element()
-        };
-        let list = match (cards.is_empty(), reading) {
-            (true, true) => note("Reading the registries…"),
-            (true, false) => note(nothing_offered(kind)),
-            (false, _) => {
-                // Dealt out like cards, so that the columns stay even.
-                let mut columns: Vec<Vec<AnyElement>> = Vec::new();
-                columns.resize_with(self.columns.max(1), Vec::new);
-                let count = columns.len();
-                for (index, card) in cards.into_iter().enumerate() {
-                    columns[index % count].push(card);
-                }
-                let columns = columns.into_iter().map(|cards| {
-                    div()
-                        .flex_1()
-                        .min_w(px(0.))
-                        .flex()
-                        .flex_col()
-                        .children(cards)
-                });
-                div()
-                    .id("offered")
-                    .flex_1()
-                    .min_h(px(0.))
-                    .overflow_y_scroll()
-                    .child(
-                        div()
-                            .w_full()
-                            .flex()
-                            .items_start()
-                            .gap(theme.spacing.medium)
-                            .children(columns),
-                    )
-                    .into_any_element()
-            }
-        };
+        let list = self.offered(cards, reading, &theme, language);
         div()
-            .flex_1()
-            .min_h(px(0.))
             .flex()
             .flex_col()
             .text_size(theme.typography.label_size)

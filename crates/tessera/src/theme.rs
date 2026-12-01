@@ -168,6 +168,9 @@ pub struct ColorRoles {
     /// Text and icons on a field of `primary`.
     pub on_primary: Hsla,
     pub secondary_container: Hsla,
+    /// Marks set apart from those of `primary`, such as a paused progress,
+    /// in a palette a sixth of a turn round the hue circle from the seed.
+    pub tertiary: Hsla,
     /// Text and marks that tell of an error or of something that went wrong.
     pub error: Hsla,
 }
@@ -179,6 +182,15 @@ pub struct Shape {
     pub medium: Pixels,
     pub large: Pixels,
     pub full: Pixels,
+}
+
+impl Shape {
+    /// The radius of a corner that lies `inset` inside a corner of radius
+    /// `outer`, so that the two curves stay the same distance apart; square
+    /// where the inset is as deep as the outer curve.
+    pub fn within(outer: Pixels, inset: Pixels) -> Pixels {
+        (outer - inset).max(px(0.))
+    }
 }
 
 /// Distances between and inside components.
@@ -332,6 +344,7 @@ impl Default for Theme {
                 primary: rgb(0xadd28e).into(),
                 on_primary: rgb(0x1f3701).into(),
                 secondary_container: rgb(0x404a36).into(),
+                tertiary: rgb(0x8bd7d3).into(),
                 error: rgb(0xffb4ab).into(),
             },
             shape: Shape {
@@ -404,6 +417,18 @@ impl Default for Theme {
 impl Global for Theme {}
 
 impl Theme {
+    /// The corners of a card laid on a floating panel, at the panel's
+    /// padding from its edge, as the cards of the settings are.
+    pub fn card_radius(&self) -> Pixels {
+        Shape::within(self.shape.large, self.spacing.medium)
+    }
+
+    /// The corners of a surface laid inside a card, at the card's padding
+    /// from its edge.
+    pub fn in_card_radius(&self) -> Pixels {
+        Shape::within(self.card_radius(), self.spacing.medium)
+    }
+
     /// `fill` as the field behind a widget of a bar has it: itself, or
     /// nothing where the bars are flat.
     pub fn on_bar(&self, fill: Hsla) -> Hsla {
@@ -1150,6 +1175,7 @@ struct ColorOverrides {
     primary: Option<String>,
     on_primary: Option<String>,
     secondary_container: Option<String>,
+    tertiary: Option<String>,
     error: Option<String>,
 }
 
@@ -1170,6 +1196,7 @@ impl ColorOverrides {
             (&self.primary, &mut colors.primary),
             (&self.on_primary, &mut colors.on_primary),
             (&self.secondary_container, &mut colors.secondary_container),
+            (&self.tertiary, &mut colors.tertiary),
             (&self.error, &mut colors.error),
         ];
         for (replacement, role) in roles {
@@ -1199,6 +1226,12 @@ pub(crate) fn parse_rgb(text: &str) -> anyhow::Result<[u8; 3]> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_nested_corner_follows_the_one_around_it() {
+        assert_eq!(Shape::within(px(28.), px(16.)), px(12.));
+        assert_eq!(Shape::within(px(12.), px(16.)), px(0.));
+    }
 
     #[test]
     fn colors_parse_as_six_hex_digits() {

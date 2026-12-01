@@ -21,7 +21,7 @@ use gpui::{
 
 use super::{
     CHIP_HEIGHT, CHIP_MARK, CHIP_TINT, Control, Face, ICON_LESS, ICON_MORE, ICON_REMOVE, LIFTED,
-    Lifted, SMALL_BUTTON, Section, Settings, Stack, card, note, wrap,
+    Lifted, SMALL_BUTTON, Section, Settings, Stack, card, note, stepper_room, wrap,
 };
 use crate::config::Config;
 use crate::config::edit::ConfigFile;
@@ -621,9 +621,7 @@ impl Settings {
         if made != Some(decl) {
             let language = Language::of(cx);
             let theme = *cx.global::<Theme>();
-            let placeholder = { decl.placeholder.as_ref().or(decl.unset_label.as_ref()) }
-                .map(|label| label.text(language))
-                .unwrap_or_default();
+            let placeholder = decl.placeholder_text(language);
             let held = match decl.kind {
                 Kind::Toggle => Held::Switch(Spring::new(theme.motion.spatial_fast, 0.)),
                 Kind::Slider => {
@@ -703,17 +701,18 @@ impl Settings {
                     .map(|name| format!("{}.{name}", extension.id));
                 names.collect::<Vec<_>>()
             };
+            // An extension without settings or keys has nothing to show.
+            if extension.settings.is_empty() && extension.shortcuts.is_empty() {
+                continue;
+            }
             self.seek(&extension.id, first + cards.len());
             // A changed setting reaches the running extension at once.
-            let remark = extension.settings.is_empty().then_some(
-                "This extension declares no settings; what it reads is written in config.toml.",
-            );
             cards.push(self.declared_card(
                 owner,
                 extension.id.clone().into(),
                 &extension.settings,
                 &[],
-                remark,
+                None,
                 shortcuts_of(extension, &theme, language),
                 &affects,
                 config,
@@ -964,7 +963,7 @@ impl Settings {
         };
         div()
             .p(theme.spacing.medium)
-            .rounded(theme.shape.large)
+            .rounded(theme.card_radius())
             .bg(theme.colors.surface_container_highest)
             .border_2()
             .border_color(mix(transparent_black(), theme.colors.primary, light))
@@ -1158,23 +1157,35 @@ impl Settings {
                 (Some(opener), list)
             }
             Kind::Number => {
-                let shown = resolved.and_then(OptionDecl::number).map(|number| {
-                    let mut plain = decl.clone();
-                    plain.unit = None;
-                    plain.shown_number(number)
-                });
+                // A unit stands beside the field, not in it.
+                let plain = OptionDecl {
+                    unit: None,
+                    ..decl.clone()
+                };
+                let shown = resolved.and_then(OptionDecl::number);
+                let shown = shown.map(|number| plain.shown_number(number));
+                let numbered = shown.is_some();
                 let field = self.field(row, decl, shown.unwrap_or_default(), cx);
                 let [less, more] = [(false, ICON_LESS), (true, ICON_MORE)].map(|(up, glyph)| {
                     self.control(deed(Deed::Step(up)), Face::Glyph(glyph), window, cx)
                 });
-                let unit = decl.unit.clone().filter(|unit| !unit.is_empty());
+                // A unit belongs to a number, not to what the empty field
+                // says instead.
+                let unit = { decl.unit.clone() }.filter(|unit| !unit.is_empty() && numbered);
+                let frame = TextField::frame_width(&theme);
+                let bounds = [decl.min, decl.max].into_iter().flatten();
+                let shows: Vec<SharedString> = { bounds.map(|bound| plain.shown_number(bound)) }
+                    .chain([decl.placeholder_text(language)])
+                    .map(SharedString::from)
+                    .collect();
+                let room = stepper_room(&shows, px(NUMBER_WIDTH) - frame, &theme, window) + frame;
                 let stepper = div()
                     .flex_none()
                     .flex()
                     .items_center()
                     .gap(theme.spacing.tiny)
                     .child(less)
-                    .child(div().w(px(NUMBER_WIDTH)).flex().child(field))
+                    .child(div().w(room).flex().child(field))
                     .child(more)
                     .children(unit.map(|unit| {
                         div()
@@ -2065,7 +2076,7 @@ impl Render for FontPicker {
             .flex()
             .flex_col()
             .gap(theme.spacing.small)
-            .rounded(theme.shape.medium)
+            .rounded(theme.in_card_radius())
             .bg(theme.colors.surface_container)
             .on_key_down(cx.listener(|this, event, _, cx| this.key_down(event, cx)))
             .child(div().flex().child(self.filter.clone()))

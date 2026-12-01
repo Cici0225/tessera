@@ -16,10 +16,10 @@ use std::f32::consts::TAU;
 use std::panic::Location;
 
 use gpui::{
-    App, AvailableSpace, Bounds, Canvas, Div, Element, ElementId, GlobalElementId, Hsla,
-    InspectorElementId, IntoElement, LayoutId, ParentElement, PathBuilder, Pixels, ShapedLine,
-    SharedString, Size, StatefulInteractiveElement, Style, Styled, TextRun, Window, canvas, div,
-    font, point, px,
+    App, AvailableSpace, Bounds, Canvas, Div, Element, ElementId, Font, FontWeight,
+    GlobalElementId, Hsla, InspectorElementId, IntoElement, LayoutId, ParentElement, PathBuilder,
+    Pixels, ShapedLine, SharedString, Size, StatefulInteractiveElement, Style, Styled, TextRun,
+    Window, canvas, div, font, point, px,
 };
 
 use crate::motion::{InteractionState, mix};
@@ -261,6 +261,27 @@ fn cut_after(beginning: &str) -> String {
 /// How far over its room a text may be before it is cut; shaping a text
 /// twice does not give the same width to the last fraction.
 const CUT_SLACK: f32 = 0.5;
+
+/// How wide `text` is in the font `family` of `weight` at `size`, by the
+/// advances of its characters: for what is measured before any window can
+/// shape it, as a menu is before it opens. Shaping, as [`text_width`]
+/// does, also counts kerning and ligatures.
+pub fn advance_width(
+    text: &str,
+    family: &'static str,
+    weight: FontWeight,
+    size: Pixels,
+    cx: &App,
+) -> Pixels {
+    let system = cx.text_system();
+    let id = system.resolve_font(&Font {
+        weight,
+        ..font(family)
+    });
+    { text.chars() }
+        .filter_map(|letter| system.advance(id, size, letter).ok())
+        .fold(px(0.), |width, advance| width + advance.width)
+}
 
 /// How wide `text` is on one line in the font `family` at `size`.
 pub fn text_width(

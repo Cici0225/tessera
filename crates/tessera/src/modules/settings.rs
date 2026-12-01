@@ -38,7 +38,7 @@ use crate::theme::WALLPAPER_THEME;
 use crate::theme::{ACCENT_THEME, Theme};
 use crate::tiling::TileLayout;
 use crate::ui::focus::{self, KeyboardStop, Stops};
-use crate::ui::{icon, state_layer, switch};
+use crate::ui::{icon, state_layer, switch, text_width};
 use controls::{DeclaredState, Deed, Owner, RowKey};
 
 /// The directory of the configuration directory that holds theme files.
@@ -1757,7 +1757,7 @@ impl Settings {
             .flex()
             .flex_col()
             .gap(theme.spacing.tiny)
-            .rounded(theme.shape.medium)
+            .rounded(theme.in_card_radius())
             .border_1()
             .border_color(mix(rest, lit, open))
             .bg(rest)
@@ -1912,7 +1912,7 @@ impl Settings {
             .flex()
             .flex_col()
             .gap(theme.spacing.small)
-            .rounded(theme.shape.medium)
+            .rounded(theme.in_card_radius())
             .bg(theme.colors.surface_container)
             .children(groups);
         Some(div().child(list))
@@ -2369,12 +2369,17 @@ impl Settings {
                     .children(chips)
                     .into_any_element()
             }
-            Kind::Count { unset, .. } => {
+            Kind::Count {
+                min, max, unset, ..
+            } => {
                 let number = current.as_ref().and_then(toml::Value::as_integer);
-                let shown: SharedString = match number {
+                let unset: SharedString = language.say(unset).into();
+                let shown = match number {
                     Some(number) => number.to_string().into(),
-                    None => language.say(unset).into(),
+                    None => unset.clone(),
                 };
+                let shows = [unset, min.to_string().into(), max.to_string().into()];
+                let room = stepper_room(&shows, COUNT_WIDTH, &theme, window);
                 let less = self.control(
                     Control::Step(index, false),
                     Face::Glyph(ICON_LESS),
@@ -2393,7 +2398,7 @@ impl Settings {
                     .items_center()
                     .gap(theme.spacing.tiny)
                     .child(less)
-                    .child(div().w(COUNT_WIDTH).flex().justify_center().child(shown))
+                    .child(div().w(room).flex().justify_center().child(shown))
                     .child(more)
                     .into_any_element()
             }
@@ -2680,6 +2685,17 @@ impl Settings {
 /// is taken to need.
 const STARTUP_LINES: usize = 12;
 
+/// How wide the value of a stepper is: as wide as the widest of `shows`,
+/// what it can show, and no narrower than `least`, so that its buttons
+/// stay where they are as it counts.
+fn stepper_room(shows: &[SharedString], least: Pixels, theme: &Theme, window: &Window) -> Pixels {
+    let typography = theme.typography;
+    { shows.iter() }
+        .map(|text| text_width(text, typography.family, typography.label_size, window))
+        .fold(least, Pixels::max)
+        .ceil()
+}
+
 /// A card: a rounded field with the title of what it holds.
 fn card(theme: &Theme, title: impl Into<SharedString>) -> gpui::Div {
     div()
@@ -2687,7 +2703,7 @@ fn card(theme: &Theme, title: impl Into<SharedString>) -> gpui::Div {
         .flex()
         .flex_col()
         .gap(theme.spacing.small + theme.spacing.tiny)
-        .rounded(theme.shape.large)
+        .rounded(theme.card_radius())
         .bg(theme.colors.surface_container_highest)
         .child(heading(theme, title))
 }
@@ -2767,15 +2783,10 @@ impl Render for Settings {
                         .children(columns),
                 );
             }
-            // The marketplace scrolls by itself in the room that is left.
+            // The marketplace follows the cards, in the one scroll of the
+            // page.
             if let Some(market) = self.markets.get(&self.section).cloned() {
-                page = page.child(
-                    arriving(count - 1, count, market.into_any_element())
-                        .flex_1()
-                        .min_h(px(0.))
-                        .flex()
-                        .flex_col(),
-                );
+                page = page.child(arriving(count - 1, count, market.into_any_element()));
             }
         }
         if self._focus_lost.is_none() {
