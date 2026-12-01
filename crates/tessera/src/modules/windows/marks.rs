@@ -78,7 +78,7 @@ pub fn pulse(phase: f32) -> f32 {
 pub fn attention_background(theme: &Theme, base: Hsla, amount: f32, pulse: f32) -> Hsla {
     mix(
         base,
-        theme.colors.tertiary,
+        theme.colors.primary,
         amount.clamp(0., 1.) * ATTENTION_TINT * pulse,
     )
 }
@@ -255,7 +255,7 @@ pub fn attention_dot(theme: &Theme, edge: Edge, amount: f32, scale: f32) -> AnyE
         .absolute()
         .size(size)
         .rounded(theme.shape.full)
-        .bg(theme.colors.tertiary)
+        .bg(theme.colors.primary)
         .opacity(amount.clamp(0., 1.));
     match edge {
         Edge::Bottom => dot.top(inset).left_0().right_0().mx_auto(),

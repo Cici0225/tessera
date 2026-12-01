@@ -168,9 +168,9 @@ pub struct ColorRoles {
     /// Text and icons on a field of `primary`.
     pub on_primary: Hsla,
     pub secondary_container: Hsla,
-    /// Marks set apart from those of `primary`, such as a window that asks
-    /// for attention: the primary color a sixth of a turn round the hue
-    /// circle, and less colorful.
+    /// Marks set apart from those of `primary`, such as a paused progress:
+    /// the primary color a sixth of a turn round the hue circle, and less
+    /// colorful.
     pub tertiary: Hsla,
     /// Text and marks that tell of an error or of something that went wrong.
     pub error: Hsla,
