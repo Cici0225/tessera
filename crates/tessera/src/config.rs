@@ -898,6 +898,8 @@ mod tests {
             [
                 "problems",
                 "media",
+                "privacy",
+                "devices",
                 "tray",
                 "bluetooth-button",
                 "network",

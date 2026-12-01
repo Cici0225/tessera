@@ -1238,8 +1238,9 @@ mod tests {
         let plain = Shown::default();
         arranged(&mut listing, &order, "", plain);
         assert_eq!(names(&listing), ["Zeta", "a.txt", "b.txt"]);
+        // The files turn; the folders stay before them.
         arranged(&mut listing, &order.toggled(Column::Name), "", plain);
-        assert_eq!(names(&listing), ["b.txt", "a.txt", "Zeta"]);
+        assert_eq!(names(&listing), ["Zeta", "b.txt", "a.txt"]);
         let by_size = order.toggled(Column::Size);
         arranged(&mut listing, &by_size, "", Shown::ALL);
         assert_eq!(names(&listing), ["Zeta", ".hidden", "b.txt", "a.txt"]);
