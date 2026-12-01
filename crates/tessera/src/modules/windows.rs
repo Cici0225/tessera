@@ -1435,12 +1435,7 @@ impl WindowList {
             ));
         }
         if attention > 0.01 {
-            button = button.child(marks::attention_dot(
-                &theme,
-                look.edge,
-                attention,
-                window.scale_factor(),
-            ));
+            button = button.child(marks::attention_dot(&theme, look.edge, attention));
         }
         // An overlay the application gives takes the place of the badge.
         let overlay = item

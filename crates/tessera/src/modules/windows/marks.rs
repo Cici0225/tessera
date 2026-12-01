@@ -8,8 +8,8 @@
 use std::time::Duration;
 
 use gpui::{
-    AnyElement, Div, FontWeight, Hsla, IntoElement, ParentElement, Pixels, SharedString, Styled,
-    div, img, px,
+    AnyElement, App, Bounds, Div, FontWeight, Hsla, IntoElement, ParentElement, Pixels,
+    SharedString, Styled, Window, canvas, div, fill, img, point, px, size,
 };
 
 use super::options::{Layout, Side};
@@ -244,25 +244,35 @@ pub fn indicator(
 
 /// The mark of a window that asks for attention, `amount` of the way
 /// shown: a dot on the side away from the indicator in a row, and at the
-/// top of the side of the marks in a column. Its width is a whole number
-/// of the pixels of a display of `scale`, so that the smoothing of its
+/// top of the side of the marks in a column. It is drawn on whole pixels
+/// of the display, its width and its place, so that the smoothing of its
 /// edge does not stretch it more one way than the other.
-pub fn attention_dot(theme: &Theme, edge: Edge, amount: f32, scale: f32) -> AnyElement {
-    let size = theme.dock.indicator_height * ATTENTION_DOT * amount.clamp(0., 1.2);
-    let size = (size * scale).round() / scale;
+pub fn attention_dot(theme: &Theme, edge: Edge, amount: f32) -> AnyElement {
+    let diameter = theme.dock.indicator_height * ATTENTION_DOT * amount.clamp(0., 1.2);
     let inset = indicator_inset(theme);
-    let dot = div()
+    let color = theme.colors.primary.opacity(amount.clamp(0., 1.));
+    let paint = move |button: Bounds<Pixels>, (), window: &mut Window, _: &mut App| {
+        let scale = window.scale_factor();
+        let whole = |length: Pixels| px((length / px(1.) * scale).round() / scale);
+        let diameter = whole(diameter);
+        let left = match edge {
+            Edge::Bottom => button.center().x - diameter / 2.,
+            Edge::Left => button.left() + inset,
+            Edge::Right => button.right() - inset - diameter,
+        };
+        let top = match edge {
+            Edge::Bottom => button.top() + inset,
+            Edge::Left | Edge::Right => button.top() + inset * 2.,
+        };
+        let dot = Bounds::new(point(whole(left), whole(top)), size(diameter, diameter));
+        window.paint_quad(fill(dot, color).corner_radii(diameter / 2.));
+    };
+    canvas(|_, _, _| {}, paint)
         .absolute()
-        .size(size)
-        .rounded(theme.shape.full)
-        .bg(theme.colors.primary)
-        .opacity(amount.clamp(0., 1.));
-    match edge {
-        Edge::Bottom => dot.top(inset).left_0().right_0().mx_auto(),
-        Edge::Left => dot.left(inset).top(inset * 2.),
-        Edge::Right => dot.right(inset).top(inset * 2.),
-    }
-    .into_any_element()
+        .top_0()
+        .left_0()
+        .size_full()
+        .into_any_element()
 }
 
 /// The overlay icon an application gives its button, at its lower right,
