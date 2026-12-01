@@ -656,8 +656,8 @@ fn u64_at(bytes: &[u8], at: usize) -> Option<u64> {
 /// `units` characters of UTF-16 at `at`.
 fn utf16_at(bytes: &[u8], at: usize, units: usize) -> Option<String> {
     let text = bytes.get(at..at.checked_add(units * 2)?)?;
-    let units: Vec<u16> = { text.chunks_exact(2) }
-        .map(|unit| u16::from_le_bytes([unit[0], unit[1]]))
+    let units: Vec<u16> = { text.as_chunks::<2>().0.iter() }
+        .map(|unit| u16::from_le_bytes(*unit))
         .collect();
     Some(String::from_utf16_lossy(&units))
 }

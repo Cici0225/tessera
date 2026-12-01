@@ -580,8 +580,8 @@ fn windows_picture(path: &Path) -> Shown {
     match decode_with_wic(path) {
         Ok((width, height, rgb)) => {
             let mut bgra = Vec::with_capacity(rgb.len() / 3 * 4);
-            for pixel in rgb.chunks_exact(3) {
-                bgra.extend_from_slice(&[pixel[2], pixel[1], pixel[0], 0xff]);
+            for [red, green, blue] in rgb.as_chunks::<3>().0 {
+                bgra.extend_from_slice(&[*blue, *green, *red, 0xff]);
             }
             let Some(buffer) = image::RgbaImage::from_raw(width, height, bgra) else {
                 return Shown::Failed("the picture has no pixels".to_owned());
@@ -625,10 +625,10 @@ fn text(path: &Path, surely: bool) -> Shown {
 /// UTF-8.
 pub fn decode_text(bytes: &[u8], surely: bool) -> Option<String> {
     let utf16 = |bytes: &[u8], little: bool| {
-        let units: Vec<u16> = { bytes.chunks_exact(2) }
+        let units: Vec<u16> = { bytes.as_chunks::<2>().0.iter() }
             .map(|pair| match little {
-                true => u16::from_le_bytes([pair[0], pair[1]]),
-                false => u16::from_be_bytes([pair[0], pair[1]]),
+                true => u16::from_le_bytes(*pair),
+                false => u16::from_be_bytes(*pair),
             })
             .collect();
         String::from_utf16_lossy(&units)

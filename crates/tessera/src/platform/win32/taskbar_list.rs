@@ -751,8 +751,8 @@ fn shared_text(shared: isize, window: isize) -> Option<String> {
 /// The NUL-terminated UTF-16 text at the start of `bytes`; `None` where
 /// it is empty.
 fn text_of(bytes: &[u8]) -> Option<String> {
-    let units: Vec<u16> = { bytes.chunks_exact(2).take(TEXT_MOST) }
-        .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+    let units: Vec<u16> = { bytes.as_chunks::<2>().0.iter().take(TEXT_MOST) }
+        .map(|pair| u16::from_le_bytes(*pair))
         .take_while(|&unit| unit != 0)
         .collect();
     let text = String::from_utf16_lossy(&units);

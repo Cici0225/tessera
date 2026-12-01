@@ -128,7 +128,7 @@ pub fn paint_desktop(frame: ScreenRect) -> Option<(u32, u32, Vec<u8>)> {
         let _ = DeleteDC(context);
         let mut pixels = pixels?;
         // GDI leaves the fourth byte at zero.
-        for pixel in pixels.chunks_exact_mut(4) {
+        for pixel in pixels.as_chunks_mut::<4>().0 {
             pixel[3] = u8::MAX;
         }
         Some((width as u32, height as u32, pixels))

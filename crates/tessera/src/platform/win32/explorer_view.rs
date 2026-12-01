@@ -226,8 +226,8 @@ pub fn localized_candidates(
 fn ini_text(bytes: &[u8]) -> String {
     match bytes {
         [0xff, 0xfe, rest @ ..] => {
-            let units: Vec<u16> = { rest.chunks_exact(2) }
-                .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+            let units: Vec<u16> = { rest.as_chunks::<2>().0.iter() }
+                .map(|pair| u16::from_le_bytes(*pair))
                 .collect();
             String::from_utf16_lossy(&units)
         }
