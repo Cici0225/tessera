@@ -62,6 +62,10 @@ const SHOW_OPTION: &str = "show";
 /// The option that says in how many columns.
 const COLUMNS_OPTION: &str = "columns";
 
+/// How tall the note that stands in for the offers is, so that it reads as
+/// the place where they will show.
+const NOTE_HEIGHT: f32 = 160.;
+
 /// The size of the popup that follows a link.
 const LINK_POPUP_SIZE: (f32, f32) = (420., 320.);
 
@@ -1210,7 +1214,6 @@ impl Marketplace {
             .count()
     }
 
-    /// The tabs of the kinds, each with the number of its updates.
     /// The offers of the tab shown, dealt out over the columns, or what
     /// stands in their place while there are none.
     fn offered(
@@ -1222,7 +1225,7 @@ impl Marketplace {
     ) -> AnyElement {
         let note = |text: &'static str| {
             div()
-                .flex_1()
+                .h(px(NOTE_HEIGHT))
                 .flex()
                 .items_center()
                 .justify_center()
@@ -1260,6 +1263,7 @@ impl Marketplace {
         }
     }
 
+    /// The tabs of the kinds, each with the number of its updates.
     fn render_tabs(
         &mut self,
         window: &Window,
