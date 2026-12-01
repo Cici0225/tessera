@@ -22,12 +22,14 @@ id = "crypto"
 # popup for it.
 [[widget]]
 name = "price"
+label = { en = "Price", ru = "Цена" }
 refresh_seconds = 30
 popup = "prices"
 
 # Every coin with its price and its change over a day, for a popup.
 [[widget]]
 name = "list"
+label = { en = "Every coin", ru = "Все монеты" }
 refresh_seconds = 30
 
 [permissions]

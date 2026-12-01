@@ -595,7 +595,10 @@ impl Marketplace {
             div()
                 .text_size(caption_size)
                 .text_color(theme.colors.on_surface_variant)
-                .child(format!("{said} {}", other.widgets.join(", ")))
+                .child(format!(
+                    "{said} {}",
+                    other.widget_titles(language).join(", ")
+                ))
         });
         let card = div()
             .p(theme.spacing.medium)
@@ -1053,7 +1056,7 @@ impl Marketplace {
         let widgets = installed.filter(|known| !known.widgets.is_empty());
         let widgets = widgets.map(|known| {
             let said = language.say("Widgets for the layout:");
-            caption(format!("{said} {}", known.widgets.join(", ")).into())
+            caption(format!("{said} {}", known.widget_titles(language).join(", ")).into())
         });
         let layout_name = (kind == Kind::TilingLayout && installed.is_some()).then(|| {
             let said = language.say("Its name for the tiling:");

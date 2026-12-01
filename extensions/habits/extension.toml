@@ -22,6 +22,7 @@ id = "habits"
 # popup below, unless the layout names another popup for it.
 [[widget]]
 name = "today"
+label = { en = "Done today", ru = "Сделано сегодня" }
 refresh_seconds = 60
 popup = "list"
 
@@ -29,6 +30,7 @@ popup = "list"
 # take that back, for a popup.
 [[widget]]
 name = "checklist"
+label = { en = "Every habit", ru = "Все привычки" }
 refresh_seconds = 60
 
 # Layouts refer to this popup as "habits.list".

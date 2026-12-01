@@ -37,7 +37,7 @@ use self::widget::ExtensionWidget;
 use crate::actions::{Action, Actions};
 use crate::config::{PopupConfig, config_dir};
 use crate::module::{Module, WidgetRegistry};
-use crate::options::{OptionDecl, OptionSet, text_of};
+use crate::options::{Label, OptionDecl, OptionSet, text_of};
 
 const MANIFEST_FILE: &str = "extension.toml";
 const WASM_FILE: &str = "extension.wasm";
@@ -248,6 +248,9 @@ impl ExtensionsModule {
         for popup in popups {
             widgets.register_popup(popup)?;
         }
+        for (id, label) in manifest.widget_labels() {
+            widgets.call(&id, label);
+        }
         for widget in &manifest.widgets {
             let id = manifest.qualified(&widget.name);
             if let Some(popup) = &widget.popup {
@@ -369,6 +372,9 @@ struct Manifest {
 #[serde(deny_unknown_fields)]
 struct WidgetManifest {
     name: String,
+    /// What the settings and the marketplace call the widget, plain or in
+    /// several languages; its name where there is none.
+    label: Option<Label>,
     /// How often the content is asked for again without user input.
     refresh_seconds: Option<u64>,
     /// The popup of this extension that a click on the widget opens,
@@ -532,6 +538,13 @@ impl Manifest {
         format!("{}.{name}", self.id)
     }
 
+    /// The labels of the widgets that have one, by their names in layouts.
+    fn widget_labels(&self) -> HashMap<String, Label> {
+        { self.widgets.iter() }
+            .filter_map(|widget| Some((self.qualified(&widget.name), widget.label.clone()?)))
+            .collect()
+    }
+
     /// The popups as layouts know them. A widget in their content that
     /// the extension provides is named in full; any other name is kept,
     /// so a popup can also hold widgets of the shell.
@@ -559,6 +572,7 @@ fn is_identifier(name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::i18n::Language;
 
     #[test]
     fn a_manifest_lists_widgets() {
@@ -569,6 +583,19 @@ mod tests {
         assert_eq!(manifest.id, "counter");
         assert_eq!(manifest.widgets[0].name, "clicks");
         assert_eq!(manifest.widgets[0].refresh_seconds, Some(5));
+    }
+
+    #[test]
+    fn a_widget_that_says_what_it_is_called_is_labelled_by_its_name_in_layouts() {
+        let manifest = Manifest::parse(concat!(
+            "id = \"counter\"\n",
+            "[[widget]]\nname = \"clicks\"\nlabel = { en = \"Clicks\", ru = \"Нажатия\" }\n",
+            "[[widget]]\nname = \"total\"\n",
+        ))
+        .unwrap();
+        let labels = manifest.widget_labels();
+        assert_eq!(labels.len(), 1);
+        assert_eq!(labels["counter.clicks"].text(Language::Russian), "Нажатия");
     }
 
     #[test]
@@ -622,6 +649,8 @@ mod tests {
             assert!(problems.is_empty(), "{}: {problems:?}", manifest.id);
             let unknown = manifest.unknown_affected();
             assert!(unknown.is_empty(), "{}: {unknown:?}", manifest.id);
+            let labelled = manifest.widget_labels().len();
+            assert_eq!(labelled, manifest.widgets.len(), "{}", manifest.id);
         }
     }
 

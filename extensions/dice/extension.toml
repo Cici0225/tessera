@@ -10,12 +10,14 @@ id = "dice"
 # another popup for it.
 [[widget]]
 name = "roll"
+label = { en = "Throw", ru = "Бросок" }
 popup = "tray"
 
 # Buttons for a six-sided die, a twenty-sided die, a coin and an answer to
 # a question asked in silence, with the last throws, for a popup.
 [[widget]]
 name = "table"
+label = { en = "Dice and coin", ru = "Кости и монета" }
 
 # Layouts refer to this popup as "dice.tray".
 [[popup]]

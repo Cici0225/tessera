@@ -23,12 +23,14 @@ id = "world-clock"
 # below, unless the layout names another popup for it.
 [[widget]]
 name = "clock"
+label = { en = "Time", ru = "Время" }
 refresh_seconds = 10
 popup = "places"
 
 # The time and day at every place, for a popup.
 [[widget]]
 name = "zones"
+label = { en = "Every place", ru = "Все места" }
 refresh_seconds = 10
 
 # Layouts refer to this popup as "world-clock.places".

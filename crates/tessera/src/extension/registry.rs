@@ -5,7 +5,7 @@
 //! tiling layouts that can be installed. A registry can name further
 //! registries, whose offers are made along with its own.
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::fmt;
 use std::fs;
 use std::io::ErrorKind;
@@ -20,6 +20,7 @@ use super::{MANIFEST_FILE, Manifest, STATE_FILE, WASM_FILE, http, is_identifier}
 use crate::config::edit::Slot;
 use crate::i18n::Language;
 use crate::icon_packs::{self, PackManifest, check_picture_name};
+use crate::options::Label;
 use crate::theme::Theme;
 
 /// The registry that is read when the configuration names none.
@@ -986,6 +987,8 @@ pub struct Installed {
     pub id: String,
     /// The widgets of an extension as layouts know them.
     pub widgets: Vec<String>,
+    /// What those of them that say what they are called are called.
+    labels: HashMap<String, Label>,
     /// The version a registry gave it; `None` if it was put there by hand.
     pub version: Option<String>,
     /// Whether the settings have a card for it, as an extension that
@@ -1024,6 +1027,7 @@ impl Installed {
                     .iter()
                     .map(|widget| manifest.qualified(&widget.name))
                     .collect(),
+                labels: manifest.widget_labels(),
                 configurable: manifest.configurable(),
                 id: manifest.id,
                 version: receipt.map(|receipt| receipt.version),
@@ -1047,6 +1051,7 @@ impl Installed {
             Some(Self {
                 id: directory.file_name()?.to_str()?.to_owned(),
                 widgets: Vec::new(),
+                labels: HashMap::new(),
                 version: receipt.map(|receipt| receipt.version),
                 configurable: false,
                 place: directory,
@@ -1074,6 +1079,7 @@ impl Installed {
             Some(Self {
                 id: file.file_stem()?.to_str()?.to_owned(),
                 widgets: Vec::new(),
+                labels: HashMap::new(),
                 version: receipt.map(|receipt| receipt.version),
                 configurable: false,
                 place: file,
@@ -1086,6 +1092,17 @@ impl Installed {
 
     pub fn kind(&self) -> Kind {
         self.kind
+    }
+    /// What the widgets of an extension are called in `language`, each by
+    /// its label, or else as layouts know it.
+    pub fn widget_titles(&self, language: Language) -> Vec<String> {
+        { self.widgets.iter() }
+            .map(|id| {
+                self.labels
+                    .get(id)
+                    .map_or_else(|| id.clone(), |label| label.text(language))
+            })
+            .collect()
     }
 
     /// What an installed extension is permitted, as

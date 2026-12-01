@@ -35,7 +35,7 @@ use crate::keys::Shortcuts;
 use crate::module::{Module, WidgetRegistry};
 use crate::modules::marketplace::{Changed, Marketplace};
 use crate::motion::{Interaction, Spring, mix, staggered};
-use crate::options::OptionDecl;
+use crate::options::{Label, OptionDecl};
 use crate::panel::Arranging;
 use crate::platform::{AppWindow, ScreenEdge, program_name};
 use crate::popup::Popups;
@@ -981,9 +981,12 @@ const WIDGET_LABELS: &[(&str, &str)] = &[
 ];
 
 /// What the widget a layout names `name` is called: one of Tessera by
-/// what it shows, one of an extension by the extension and its own name,
-/// any other by `name` itself.
-fn widget_name(name: &str, language: Language) -> String {
+/// what it shows, one of an extension by the label it has in `labels`,
+/// else by the extension and its own name, any other by `name` itself.
+fn widget_name(name: &str, labels: &HashMap<String, Label>, language: Language) -> String {
+    if let Some(label) = labels.get(name) {
+        return label.text(language);
+    }
     if let Some((owner, title)) = name.split_once('.') {
         return format!("{owner} \u{b7} {title}");
     }
@@ -996,8 +999,8 @@ fn widget_name(name: &str, language: Language) -> String {
 
 /// What a widget of the layout is called: its name, and its text where it
 /// has one, which tells several of a kind apart.
-fn widget_title(spec: &WidgetSpec, language: Language) -> String {
-    let name = widget_name(&spec.widget, language);
+fn widget_title(spec: &WidgetSpec, labels: &HashMap<String, Label>, language: Language) -> String {
+    let name = widget_name(&spec.widget, labels, language);
     match spec.options.get("text").and_then(toml::Value::as_str) {
         Some(text) => format!("{name}: {text}"),
         None => name,
@@ -1213,6 +1216,8 @@ pub struct Settings {
     failure: Option<SharedString>,
     /// The widgets a layout can name.
     available: Vec<String>,
+    /// What those of extensions that say what they are called are called.
+    widget_labels: HashMap<String, Label>,
     /// Which of them are made to fill a popup or a card, not for a bar.
     panels: HashSet<String>,
     /// The programs with an open window that are not pinned.
@@ -1279,6 +1284,7 @@ impl Settings {
             markets: HashMap::new(),
             failure: None,
             available: Vec::new(),
+            widget_labels: HashMap::new(),
             panels: HashSet::new(),
             running: Vec::new(),
             program_names: HashMap::new(),
@@ -1314,6 +1320,7 @@ impl Settings {
     fn look_around(&mut self, cx: &mut Context<Self>) {
         let registry = cx.global::<WidgetRegistry>();
         self.available = registry.names();
+        self.widget_labels = registry.labels().clone();
         let panels = self.available.iter();
         self.panels = panels.filter(|id| registry.is_panel(id)).cloned().collect();
         self.themes = ThemeFiles::read();
@@ -1777,11 +1784,11 @@ impl Settings {
             } else {
                 theme.colors.outline
             })
-            .child(
-                div()
-                    .pr(theme.spacing.tiny)
-                    .child(widget_title(spec, language)),
-            )
+            .child(div().pr(theme.spacing.tiny).child(widget_title(
+                spec,
+                &self.widget_labels,
+                language,
+            )))
             .children(buttons)
             .into_any_element()
     }
@@ -1799,7 +1806,7 @@ impl Settings {
         let theme = *cx.global::<Theme>();
         let language = Language::of(cx);
         let known = self.available.contains(&spec.widget);
-        let title: SharedString = widget_title(spec, language).into();
+        let title: SharedString = widget_title(spec, &self.widget_labels, language).into();
         let grab = Control::Grab(place);
         let state = self
             .interactions
@@ -2032,9 +2039,15 @@ impl Settings {
             if matches!(holder, Holder::Slot(..)) && self.panels.contains(&name) {
                 continue;
             }
+            let labels = &self.widget_labels;
             let (owner, title) = match name.split_once('.') {
-                Some((owner, title)) => (Some(owner.to_owned()), title.to_owned()),
-                None => (None, widget_name(&name, language)),
+                // Under the name of its extension, its own name is enough.
+                Some((owner, own)) => {
+                    let title = { labels.get(&name) }
+                        .map_or_else(|| own.to_owned(), |label| label.text(language));
+                    (Some(owner.to_owned()), title)
+                }
+                None => (None, widget_name(&name, labels, language)),
             };
             let face = Face::Chip {
                 text: title.into(),
@@ -2875,14 +2888,27 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_widget_is_called_by_what_it_shows_or_by_its_extension() {
-        assert_eq!(widget_name("cpu", Language::English), "Processor");
-        assert_eq!(widget_name("cpu", Language::Russian), "Процессор");
+    fn a_widget_is_called_by_what_it_shows_or_by_its_label_or_its_extension() {
+        let translated = [("en", "Clicks"), ("ru", "Нажатия")];
+        let translated = translated.map(|(code, text)| (code.to_owned(), text.to_owned()));
+        let labels = HashMap::from([(
+            "counter.clicks".to_owned(),
+            Label::Translated(translated.into()),
+        )]);
+        assert_eq!(widget_name("cpu", &labels, Language::English), "Processor");
+        assert_eq!(widget_name("cpu", &labels, Language::Russian), "Процессор");
         assert_eq!(
-            widget_name("home.air", Language::Russian),
+            widget_name("counter.clicks", &labels, Language::Russian),
+            "Нажатия"
+        );
+        assert_eq!(
+            widget_name("home.air", &labels, Language::Russian),
             "home \u{b7} air"
         );
-        assert_eq!(widget_name("unheard-of", Language::English), "unheard-of");
+        assert_eq!(
+            widget_name("unheard-of", &labels, Language::English),
+            "unheard-of"
+        );
         for (_, label) in WIDGET_LABELS {
             let russian = Language::Russian.say(label);
             assert!(russian != *label || label.is_ascii() && label.len() <= 9);

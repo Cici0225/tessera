@@ -11,6 +11,7 @@ id = "system-monitor"
 # below, unless the layout names another popup for it.
 [[widget]]
 name = "meters"
+label = { en = "Processor and memory", ru = "Процессор и память" }
 popup = "panel"
 watch = ["meters"]
 
@@ -19,6 +20,7 @@ watch = ["meters"]
 # each with a button that brings it in front, for a popup.
 [[widget]]
 name = "panel"
+label = { en = "System and windows", ru = "Система и окна" }
 watch = ["meters", "media", "windows"]
 
 # Layouts refer to this popup as "system-monitor.panel".

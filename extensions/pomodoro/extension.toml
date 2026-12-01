@@ -27,6 +27,7 @@ id = "pomodoro"
 # popup below, unless the layout names another popup for it.
 [[widget]]
 name = "timer"
+label = { en = "Timer", ru = "Таймер" }
 refresh_seconds = 1
 popup = "panel"
 
@@ -34,6 +35,7 @@ popup = "panel"
 # the rounds of work done today, for a popup.
 [[widget]]
 name = "controls"
+label = { en = "Timer controls", ru = "Управление таймером" }
 refresh_seconds = 1
 
 # Layouts refer to this popup as "pomodoro.panel".

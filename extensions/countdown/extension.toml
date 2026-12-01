@@ -22,12 +22,14 @@ id = "countdown"
 # it.
 [[widget]]
 name = "next"
+label = { en = "Next date", ru = "Ближайшая дата" }
 refresh_seconds = 60
 popup = "dates"
 
 # Every date with the time left until it, or since it passed, for a popup.
 [[widget]]
 name = "events"
+label = { en = "Every date", ru = "Все даты" }
 refresh_seconds = 60
 
 # Layouts refer to this popup as "countdown.dates".
