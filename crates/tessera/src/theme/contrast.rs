@@ -154,7 +154,8 @@ impl ColorRoles {
         self.on_surface_variant = legible(self.on_surface_variant, &grounds, TEXT);
         self.primary = legible(self.primary, &grounds[..2], TEXT);
         self.on_primary = legible(self.on_primary, &[self.primary], TEXT);
-        self.error = legible(self.error, &grounds[..2], TEXT);
+        // Also over the track of a bar it fills.
+        self.error = legible(self.error, &grounds, TEXT);
         self.outline = legible(self.outline, &grounds[..1], GRAPHIC);
     }
 }
