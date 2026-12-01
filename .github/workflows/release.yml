@@ -1,19 +1,23 @@
-# Runs only for a tag that names a version, such as v0.3.0: checks the
-# code, builds Tessera and publishes the files a release carries — the
-# archive, and the program with its checksum, which the `update` widget
-# installs. Nothing runs for ordinary pushes or pull requests.
+# Checks the code of every pull request and every push to main. For a tag
+# that names a version, such as v0.3.0, it then builds Tessera and
+# publishes the files a release carries — the archive, and the program
+# with its checksum, which the `update` widget installs.
 name: release
 
 on:
   push:
+    branches: [main]
     tags: ["v*"]
+  pull_request:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
-  cancel-in-progress: false
+  # A newer push to a pull request makes its older checks moot; a release
+  # is never cut short.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   CARGO_TERM_COLOR: always
@@ -49,7 +53,10 @@ jobs:
 
   release:
     needs: [check, extensions]
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: windows-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: Swatinem/rust-cache@v2
