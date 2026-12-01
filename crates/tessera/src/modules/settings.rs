@@ -15,17 +15,18 @@ mod links;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use chrono::{NaiveDate, NaiveDateTime};
 use gpui::{
-    AnyElement, AnyView, AppContext, Context, CursorStyle, Div, FocusHandle, FontWeight,
+    AnyElement, AnyView, AppContext, AsyncApp, Context, CursorStyle, Div, FocusHandle, FontWeight,
     InteractiveElement, IntoElement, KeyDownEvent, ParentElement, Pixels, Render, SharedString,
-    Stateful, StatefulInteractiveElement, Styled, Subscription, Window, div, img, px,
+    Stateful, StatefulInteractiveElement, Styled, Subscription, WeakEntity, Window, div, img, px,
     transparent_black,
 };
 
 use crate::config::edit::{CardLength, ConfigFile, DEEDS, LAYOUTS, Place, Slot};
-use crate::config::{Config, Displays, Hiding, SurfaceConfig, WidgetSpec, config_dir};
+use crate::config::{Config, Displays, Hiding, SurfaceConfig, WidgetSpec, config_dir, theme_file};
 use crate::desk::{CardConfig, Corner};
 use crate::extension::registry::Kind as OfferKind;
 use crate::flyout::FlyoutPlace;
@@ -1083,7 +1084,7 @@ fn plain(path: &Path) -> String {
 /// What a pinned application is called: the name `names` has for its
 /// program, else the file name without its extension, for a path; the
 /// name itself otherwise.
-fn pin_title(pin: &str, names: &HashMap<PathBuf, SharedString>) -> SharedString {
+fn pin_title(pin: &str, names: &HashMap<PathBuf, Option<SharedString>>) -> SharedString {
     let path = Path::new(pin);
     if path.is_absolute() {
         program_title(path, names)
@@ -1094,14 +1095,18 @@ fn pin_title(pin: &str, names: &HashMap<PathBuf, SharedString>) -> SharedString 
 
 /// What the program at `path` is called: the name `names` has for it,
 /// else its file name without the extension.
-fn program_title(path: &Path, names: &HashMap<PathBuf, SharedString>) -> SharedString {
+fn program_title(path: &Path, names: &HashMap<PathBuf, Option<SharedString>>) -> SharedString {
     let stem = || {
         path.file_stem()
             .unwrap_or_default()
             .to_string_lossy()
             .into_owned()
     };
-    names.get(path).cloned().unwrap_or_else(|| stem().into())
+    names
+        .get(path)
+        .cloned()
+        .flatten()
+        .unwrap_or_else(|| stem().into())
 }
 
 /// Whether the windows of `program` are those of another program or of
@@ -1121,17 +1126,30 @@ struct ThemeFiles {
     /// The names of the files, in order, those of the colors of Windows
     /// and of the wallpaper first.
     ids: Vec<String>,
-    names: HashMap<String, SharedString>,
+    /// What each file gives as its name, with when the file had been
+    /// written when it was read.
+    names: HashMap<String, (Option<SystemTime>, Option<SharedString>)>,
 }
 
 impl ThemeFiles {
-    /// The themes of the themes directory now. It reads every file.
-    fn read() -> Self {
-        let ids = themes();
-        let names = { ids.iter() }
-            .filter_map(|id| Some((id.clone(), theme_name(id)?.into())))
-            .collect();
-        Self { ids, names }
+    /// Lists the themes of the themes directory again, and reads the name
+    /// of each file that is new or was written since it was last read.
+    fn refresh(&mut self) {
+        self.ids = themes();
+        let written = |id: &str| {
+            let file = config_dir()?.join(theme_file(id));
+            fs::metadata(file).and_then(|file| file.modified()).ok()
+        };
+        let mut names = HashMap::new();
+        for id in &self.ids {
+            let at = written(id);
+            let named = match self.names.remove(id) {
+                Some((read_at, name)) if read_at == at => name,
+                _ => theme_name(id).map(SharedString::from),
+            };
+            names.insert(id.clone(), (at, named));
+        }
+        self.names = names;
     }
 
     /// What the theme `id` is called: the themes Tessera makes in
@@ -1142,10 +1160,8 @@ impl ThemeFiles {
             BUILTIN_THEME => language.say("Built-in").into(),
             ACCENT_THEME => language.say("Windows accent").into(),
             WALLPAPER_THEME => language.say("Wallpaper colors").into(),
-            _ => self
-                .names
-                .get(id)
-                .cloned()
+            _ => { self.names.get(id) }
+                .and_then(|(_, name)| name.clone())
                 .unwrap_or_else(|| SharedString::new(id)),
         }
     }
@@ -1227,8 +1243,9 @@ pub struct Settings {
     /// The programs with an open window that are not pinned.
     running: Vec<PathBuf>,
     /// What the programs pinned or running are called, by their paths,
-    /// read once for each as they are first listed.
-    program_names: HashMap<PathBuf, SharedString>,
+    /// read once for each, away from the thread that draws, as they are
+    /// first listed; `None` while it is read.
+    program_names: HashMap<PathBuf, Option<SharedString>>,
     themes: ThemeFiles,
     /// The languages there are to choose.
     languages: Vec<Language>,
@@ -1327,7 +1344,7 @@ impl Settings {
         self.widget_labels = registry.labels().clone();
         let panels = self.available.iter();
         self.panels = panels.filter(|id| registry.is_panel(id)).cloned().collect();
-        self.themes = ThemeFiles::read();
+        self.themes.refresh();
         self.languages = Language::installed();
         let mut popups = cx.global::<WidgetRegistry>().popup_names();
         let own = self.config.iter().flat_map(|config| &config.popups);
@@ -1356,11 +1373,39 @@ impl Settings {
             .iter()
             .map(PathBuf::from)
             .filter(|pin| pin.is_absolute());
-        for program in pinned.chain(running.iter().cloned()) {
-            let named = self.program_names.entry(program);
-            named.or_insert_with_key(|program| program_name(program).into());
-        }
+        let unnamed: Vec<PathBuf> = { pinned.chain(running.iter().cloned()) }
+            .filter(|program| !self.program_names.contains_key(program))
+            .collect();
         self.running = running;
+        self.name_programs(unnamed, cx);
+    }
+
+    /// Reads what each of `programs` is called, away from the thread that
+    /// draws, and shows it once read.
+    fn name_programs(&mut self, programs: Vec<PathBuf>, cx: &mut Context<Self>) {
+        if programs.is_empty() {
+            return;
+        }
+        for program in &programs {
+            self.program_names.insert(program.clone(), None);
+        }
+        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+            let read = cx.background_executor().spawn(async move {
+                { programs.into_iter() }
+                    .map(|program| {
+                        let name = SharedString::from(program_name(&program));
+                        (program, Some(name))
+                    })
+                    .collect::<Vec<_>>()
+            });
+            let named = read.await;
+            this.update(cx, |this, cx| {
+                this.program_names.extend(named);
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
     }
 
     /// Keeps what the file holds now: `config` as the shell runs it, with
@@ -1452,7 +1497,7 @@ impl Settings {
                 // or one no more.
                 if let Ok(market) = market.clone().downcast::<Marketplace>() {
                     let changed = |this: &mut Self, _, _: &Changed, cx: &mut Context<Self>| {
-                        this.themes = ThemeFiles::read();
+                        this.themes.refresh();
                         this.read_declared(cx);
                         cx.notify();
                     };
@@ -2908,7 +2953,7 @@ mod tests {
     #[test]
     fn a_pinned_application_is_called_by_its_program_or_its_file_or_its_name() {
         let named = PathBuf::from("C:/Program Files/WindowsApps/wt.exe");
-        let names = HashMap::from([(named, SharedString::new("Terminal"))]);
+        let names = HashMap::from([(named, Some(SharedString::new("Terminal")))]);
         assert_eq!(
             pin_title("C:/Program Files/WindowsApps/wt.exe", &names),
             "Terminal"
