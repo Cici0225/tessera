@@ -110,7 +110,8 @@ pub trait KeyboardStop: InteractiveElement + ParentElement + Styled {
     /// The ring is a stroke around the control, as round as it, so that
     /// what the control shows stays readable whatever its background. A
     /// control that cuts off what lies outside it has the ring along the
-    /// inside of its edge instead.
+    /// inside of its edge instead. The ring takes the corners the control
+    /// has when this is called, so it comes after `rounded`.
     fn keyboard_stop(mut self, focus: &FocusHandle, window: &Window, cx: &App) -> Self {
         let ringed = { cx.try_global::<KeyboardFocus>() }
             .and_then(|state| state.ringed.as_ref())

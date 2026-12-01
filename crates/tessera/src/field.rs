@@ -640,7 +640,6 @@ impl Render for TextField {
             .flex_1()
             .min_w_0()
             .overflow_hidden()
-            .keyboard_stop(&self.focus, window, cx)
             .cursor_text()
             .on_key_down(cx.listener(|this, event, _, cx| this.key_down(event, cx)))
             .on_mouse_down(
@@ -664,6 +663,7 @@ impl Render for TextField {
             .bg(theme.colors.surface_container_highest)
             .children(glyph)
             .child(text)
+            .keyboard_stop(&self.focus, window, cx)
     }
 }
 
