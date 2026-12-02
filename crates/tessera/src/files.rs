@@ -45,8 +45,8 @@ use crate::modules::devices::{Drives, letter_of as drive_letter_of};
 use crate::modules::windows::FILES_APP;
 use crate::platform::Place;
 use crate::platform::{
-    AppWindow, DriveDialog, FolderHandler, NetworkDrives, RecycleBin, SharePackage, ShellThread,
-    ShellWindows, known_folder_path, reveal_with, shell_mode, start_explorer,
+    AppWindow, AppWindowId, DriveDialog, FolderHandler, NetworkDrives, RecycleBin, SharePackage,
+    ShellThread, ShellWindows, known_folder_path, reveal_with, shell_mode, start_explorer,
 };
 use crate::theme::Theme;
 use crate::ui::{icon, pill};
@@ -286,13 +286,24 @@ impl Files {
             window_min_size: Some(size(px(LEAST_SIZE.0), px(LEAST_SIZE.1))),
             ..Default::default()
         };
+        let mut native = None;
         let opened = cx.open_window(options, |window, cx| {
             // The dock and the switcher list the window as an application's.
             AppWindow::mark_own(window, FILES_APP, None);
+            native = AppWindowId::of(window);
             cx.new(|cx| FilesView::new(opening, config, window, cx))
         });
         match opened {
-            Ok(opened) => Some(opened),
+            Ok(opened) => {
+                // GPUI shows the window without asking for the foreground,
+                // which Windows seldom gives the shell on its own: unasked,
+                // the window opens behind the others. It is asked for once
+                // the window is built, as its messages come at once.
+                if let Some(native) = native {
+                    cx.defer(move |_| native.activate());
+                }
+                Some(opened)
+            }
             Err(error) => {
                 report!("the file manager did not open: {error:#}");
                 None

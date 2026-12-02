@@ -1,0 +1,5 @@
+// The icon of the program, that of its file manager (assets/files.png):
+// Explorer, the dock and the switchers show it for the program and for
+// the windows of the file manager, and GPUI gives its windows the icon
+// numbered 1. The manifest is put in by the linker (build.rs).
+1 ICON "tessera.ico"

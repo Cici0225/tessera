@@ -14,6 +14,8 @@ anyhow = "1"
 async-channel = "2"
 # Reads the AutomaticDestinations-ms jump lists, which are compound files.
 cfb = "0.10"
+# Puts the icon of the program into it (crates/tessera/tessera.rc).
+embed-resource = "3"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 # Without the default features: they would put the manifest of GPUI into
 # the program, which has one of its own (crates/tessera/tessera.manifest).

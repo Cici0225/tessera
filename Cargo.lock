@@ -5940,6 +5940,7 @@ dependencies = [
  "async-channel 2.5.0",
  "cfb",
  "chrono",
+ "embed-resource",
  "gpui",
  "image",
  "lz4_flex",
