@@ -55,6 +55,13 @@ use crate::workspaces::Workspaces;
 /// How often it is checked whether something happened to a window.
 const CHECK_INTERVAL: Duration = Duration::from_millis(100);
 
+/// For how long a window brought forward over a flyout of Windows is
+/// watched for the flyout handing the foreground back as it goes.
+const FLYOUT_HANDBACK: Duration = Duration::from_secs(1);
+
+/// How often the foreground is checked meanwhile.
+const FLYOUT_CHECK: Duration = Duration::from_millis(50);
+
 /// For how long a window that asks for attention keeps the surfaces that
 /// hide shown, unless it stops asking first: told again at each change of
 /// the dock, it lasts until the window is activated.
@@ -440,18 +447,43 @@ impl DockItem {
 /// minimizes that one if it is in front already; of several the one used
 /// last, or, when that one is in front, the one used longest ago, so that
 /// click after click goes through them all.
-fn switch_to(windows: &[AppWindowId]) {
-    match windows {
-        [] => {}
-        [only] => only.activate_or_minimize(),
+///
+/// A flyout of Windows in front, such as the Start menu that the Windows
+/// key opened over an application shown full screen, closes when the
+/// window is brought forward and gives the foreground back to that
+/// application. The window is brought forward again once that happens.
+fn switch_to(windows: &[AppWindowId], cx: &mut App) {
+    let flyout = AppWindowId::foreground().filter(|front| front.is_shell_flyout());
+    let chosen = match windows {
+        [] => return,
+        [only] => {
+            only.activate_or_minimize();
+            *only
+        }
         [front, .., last] => {
-            if AppWindowId::foreground() == Some(*front) {
-                last.activate();
-            } else {
-                front.activate();
+            let chosen = match AppWindowId::foreground() == Some(*front) {
+                true => *last,
+                false => *front,
+            };
+            chosen.activate();
+            chosen
+        }
+    };
+    if flyout.is_none() {
+        return;
+    }
+    cx.spawn(async move |cx: &mut AsyncApp| {
+        let until = Instant::now() + FLYOUT_HANDBACK;
+        while Instant::now() < until {
+            cx.background_executor().timer(FLYOUT_CHECK).await;
+            let front = AppWindowId::foreground();
+            if front != Some(chosen) && front != flyout {
+                chosen.activate();
+                return;
             }
         }
-    }
+    })
+    .detach();
 }
 
 /// What a key of the dock does to the button of its number.
@@ -802,7 +834,7 @@ impl WindowList {
         match &item.pin {
             Some(pin) if ids.is_empty() => pin.shortcut.launch(),
             _ if ids.is_empty() => StartAnother::of(item).start(cx),
-            _ => switch_to(&ids),
+            _ => switch_to(&ids, cx),
         }
     }
 
@@ -1374,7 +1406,7 @@ impl WindowList {
                 Menus::close(cx);
                 match &shortcut {
                     Some(shortcut) if ids.is_empty() => shortcut.launch(),
-                    _ => switch_to(&ids),
+                    _ => switch_to(&ids, cx),
                 }
                 this.keyboard = None;
             }))
