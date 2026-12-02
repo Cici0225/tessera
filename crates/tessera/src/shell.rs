@@ -8,7 +8,7 @@ use std::mem;
 use std::time::Duration;
 
 use anyhow::{Context as _, bail};
-use gpui::{App, AsyncApp, DisplayId, Global, Window, WindowHandle, px};
+use gpui::{App, AsyncApp, DisplayId, Global, WindowHandle, px};
 
 use crate::actions::Actions;
 use crate::banners::Banners;
@@ -114,12 +114,6 @@ impl KnownDisplays {
     pub fn includes(displays: &Displays, display: DisplayId, cx: &App) -> bool {
         let name = Self::name_of(display, cx).0;
         displays.includes(name.as_ref(), Self::is_primary(name.as_ref(), display, cx))
-    }
-
-    /// The display the surface in `window` is on, as last read.
-    pub fn of_window(window: &Window, cx: &App) -> Option<DisplayName> {
-        let display = window.display(cx)?.id();
-        Self::name_of(display, cx).0
     }
 }
 

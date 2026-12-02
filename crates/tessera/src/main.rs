@@ -13,6 +13,7 @@ mod autoplay;
 mod badges;
 mod banners;
 mod bar_menu;
+mod bar_options;
 mod calendar_events;
 mod clipboard;
 mod config;

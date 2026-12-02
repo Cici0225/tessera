@@ -1310,13 +1310,12 @@ impl ConfigFile {
         self.set_surface(surface, "displays", displays_value(displays))
     }
 
-    /// Appends a surface at `edge` of `displays`, `thickness` logical
-    /// pixels thick, with a background, so that it is seen, and a clock in
-    /// its middle where it runs across the display.
+    /// Appends a surface at `edge` of `displays`, as thick as most bars
+    /// are, with a background, so that it is seen, and a clock in its
+    /// middle where it runs across the display.
     pub fn add_surface(
         &mut self,
         edge: crate::platform::ScreenEdge,
-        thickness: f32,
         displays: &super::Displays,
     ) -> bool {
         let item = self
@@ -1328,7 +1327,7 @@ impl ConfigFile {
         };
         let mut surface = Table::new();
         surface.insert("edge", value(edge.name()));
-        surface.insert("thickness", Item::Value(length_value(thickness)));
+        surface.insert("thickness", Item::Value(length_value(NEW_THICKNESS)));
         if let Some(displays) = displays_value(displays) {
             surface.insert("displays", Item::Value(displays));
         }
@@ -1356,6 +1355,9 @@ impl ConfigFile {
         true
     }
 }
+
+/// How thick a surface is that is added, in logical pixels.
+const NEW_THICKNESS: f32 = 40.;
 
 /// A length as the file writes it: whole where it is whole.
 fn length_value(length: f32) -> Value {
@@ -1434,8 +1436,8 @@ mod surfaces_edges_tests {
     fn a_bar_is_added_and_removed_but_the_last_stays() {
         let mut file = ConfigFile::parse(DEFAULT).unwrap();
         let before = file.config().unwrap().surfaces.len();
-        assert!(file.add_surface(ScreenEdge::Right, 40., &Displays::Primary));
-        assert!(file.add_surface(ScreenEdge::Top, 40., &Displays::All));
+        assert!(file.add_surface(ScreenEdge::Right, &Displays::Primary));
+        assert!(file.add_surface(ScreenEdge::Top, &Displays::All));
         let config = file.config().expect("it stays usable");
         assert_eq!(config.surfaces.len(), before + 2);
         let right = &config.surfaces[before];

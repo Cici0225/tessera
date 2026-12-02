@@ -842,6 +842,8 @@ short-weekdays = ["Lu", "Ma", "Mi", "Ju", "Vi", "Sá", "Do"]
 "Add bar" = "Añadir barra"
 "Remove bar" = "Quitar barra"
 "Remove this bar?" = "¿Quitar esta barra?"
+"Alignment" = "Alineación"
+"Chosen displays" = "Pantallas elegidas"
 # Wave 2, workspaces-dynamic.
 "Send window here" = "Enviar la ventana aquí"
 "No icon" = "Sin icono"
