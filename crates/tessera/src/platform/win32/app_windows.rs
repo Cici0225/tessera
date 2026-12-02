@@ -284,6 +284,13 @@ impl AppWindowId {
         String::from_utf16_lossy(&buffer[..length.max(0) as usize])
     }
 
+    /// Whether the window is a flyout of the shell of Windows, as the Start
+    /// menu, search and the quick settings are: a core window that stands
+    /// by itself, outside the frame of a packaged application.
+    pub fn is_shell_flyout(self) -> bool {
+        self.class() == CORE_CLASS
+    }
+
     /// The name of the window class the program made the window of;
     /// empty if Windows does not tell.
     pub fn class(self) -> String {
