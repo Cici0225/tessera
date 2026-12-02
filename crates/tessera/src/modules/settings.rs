@@ -26,7 +26,7 @@ use gpui::{
     transparent_black,
 };
 
-use crate::bar_options::BarSetting;
+use crate::bar_options::{BarChange, BarSetting};
 use crate::config::edit::{CardLength, ConfigFile, DEEDS, LAYOUTS, Place, Slot};
 use crate::config::{Config, Displays, SurfaceConfig, WidgetSpec, config_dir, theme_file};
 use crate::desk::{CardConfig, Corner};
@@ -1246,6 +1246,8 @@ pub struct Settings {
     adding: Option<Holder>,
     /// The bar whose removal is being asked about.
     removing_bar: Option<usize>,
+    /// What the answers of each option of each bar, as last shown, write.
+    bar_answers: HashMap<(usize, BarSetting), Vec<BarChange>>,
     /// 1 while that list is open, 0 while it is closed.
     add_list: Spring,
     /// The popups a key combination can open.
@@ -1307,6 +1309,7 @@ impl Settings {
             lifted: None,
             adding: None,
             removing_bar: None,
+            bar_answers: HashMap::new(),
             add_list: Spring::new(motion.spatial_fast, 0.),
             popups: Vec::new(),
             unfolded: None,

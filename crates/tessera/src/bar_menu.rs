@@ -9,9 +9,9 @@
 //! Every change is written to the configuration file, which the shell then
 //! applies as it applies any change to the file.
 
-use gpui::{App, SharedString, Window};
+use gpui::{App, SharedString};
 
-use crate::bar_options::{bar_options, edge_label, free_edges};
+use crate::bar_options::{add_bar, bar_options, edge_label, free_edges};
 use crate::config::edit::{ConfigFile, Place, Slot};
 use crate::config::{Config, SurfaceConfig};
 use crate::i18n::Language;
@@ -19,7 +19,6 @@ use crate::menu::{MenuEntry, Menus};
 use crate::module::WidgetRegistry;
 use crate::modules::Settings;
 use crate::panel::{Arranging, rewrite};
-use crate::platform::DisplayName;
 use crate::popup::PopupAnchor;
 use crate::shell::{KnownDisplays, Shell};
 
@@ -50,21 +49,14 @@ pub struct BarMenu;
 
 impl BarMenu {
     /// Opens the menu for `target` on the bar that shows the surface at
-    /// `surface` of the configuration, in `window`.
-    pub fn open(
-        surface: usize,
-        target: BarTarget,
-        anchor: PopupAnchor,
-        window: &Window,
-        cx: &mut App,
-    ) {
+    /// `surface` of the configuration.
+    pub fn open(surface: usize, target: BarTarget, anchor: PopupAnchor, cx: &mut App) {
         let language = Language::of(cx);
         let config = Shell::config(cx).clone();
         let Some(layout) = config.surfaces.get(surface) else {
             return;
         };
-        let display = KnownDisplays::of_window(window, cx);
-        let bar = Self::bar_entries(surface, layout, &config, display.as_ref(), cx);
+        let bar = Self::bar_entries(surface, layout, &config, cx);
         let mut entries = Vec::new();
         match target {
             BarTarget::Widget {
@@ -150,13 +142,13 @@ impl BarMenu {
         })
     }
 
-    /// The entries about the bar itself: its options, a bar added at a
-    /// free edge of `display`, removing this one, and the settings.
+    /// The entries about the bar itself: its options, a bar for the same
+    /// displays added at an edge it keeps clear at, removing this one, and
+    /// the settings.
     fn bar_entries(
         surface: usize,
         layout: &SurfaceConfig,
         config: &Config,
-        display: Option<&DisplayName>,
         cx: &App,
     ) -> Vec<MenuEntry> {
         let language = Language::of(cx);
@@ -178,15 +170,16 @@ impl BarMenu {
                 MenuEntry::submenu(icon, say(option.setting.title()), answers)
             })
             .collect();
-        let free = free_edges(config, display);
         let displays = layout.displays.clone();
+        let free = free_edges(config, &displays, KnownDisplays::all(cx));
         let adds: Vec<MenuEntry> = free
             .into_iter()
             .map(|edge| {
                 let displays = displays.clone();
                 MenuEntry::new(ICON_ADD, say(edge_label(edge)), move |cx| {
                     let displays = displays.clone();
-                    later(cx, move |file| file.add_surface(edge, &displays));
+                    let known = KnownDisplays::all(cx).to_vec();
+                    later(cx, move |file| add_bar(file, edge, &displays, &known));
                 })
             })
             .collect();

@@ -123,25 +123,6 @@ pub fn bar_options(
     options
 }
 
-/// What the answer at `at` of the option for `setting` of `bar` writes.
-pub fn bar_change(
-    bar: &SurfaceConfig,
-    known: &[DisplayName],
-    setting: BarSetting,
-    at: usize,
-) -> Option<BarChange> {
-    // The language changes what the answers say, not what they write.
-    let options = bar_options(bar, known, Language::default());
-    let option = options
-        .into_iter()
-        .find(|option| option.setting == setting)?;
-    option
-        .answers
-        .into_iter()
-        .nth(at)
-        .map(|answer| answer.change)
-}
-
 fn answer(label: impl Into<SharedString>, change: BarChange, chosen: bool) -> BarAnswer {
     BarAnswer {
         label: label.into(),
@@ -298,29 +279,45 @@ fn stepped(thickness: f32, step: f32) -> f32 {
     if backwards { thickness } else { next }
 }
 
-/// The edges of `display` no surface of `config` is at, the primary
-/// display's where it is not known: a bar added there keeps clear of the
-/// others.
-pub fn free_edges(config: &Config, display: Option<&DisplayName>) -> Vec<ScreenEdge> {
-    let primary = display.is_none_or(|display| display.primary);
+/// The edges where a bar for `displays` keeps clear of the others: no
+/// surface of `config` is at one on a display of `known` the bar would
+/// appear on, the primary display standing for them while none is known.
+pub fn free_edges(config: &Config, displays: &Displays, known: &[DisplayName]) -> Vec<ScreenEdge> {
+    let shown: Vec<(Option<&DisplayName>, bool)> = if known.is_empty() {
+        vec![(None, true)]
+    } else {
+        known
+            .iter()
+            .map(|display| (Some(display), display.primary))
+            .collect()
+    };
+    let shown: Vec<_> = { shown.into_iter() }
+        .filter(|&(display, primary)| displays.includes(display, primary))
+        .collect();
+    let taken = |edge: ScreenEdge| {
+        config.surfaces.iter().any(|surface| {
+            surface.edge == edge && { shown.iter() }
+                .any(|&(display, primary)| surface.displays.includes(display, primary))
+        })
+    };
     ScreenEdge::ALL
         .into_iter()
-        .filter(|edge| {
-            !config
-                .surfaces
-                .iter()
-                .any(|surface| surface.edge == *edge && surface.displays.includes(display, primary))
-        })
+        .filter(|edge| !taken(*edge))
         .collect()
 }
 
-/// The edges no surface of `config` is at on any display: a bar added
-/// there for every display keeps clear of the others.
-pub fn unused_edges(config: &Config) -> Vec<ScreenEdge> {
-    ScreenEdge::ALL
-        .into_iter()
-        .filter(|edge| config.surfaces.iter().all(|surface| surface.edge != *edge))
-        .collect()
+/// Adds a bar for `displays` at `edge` to `file`, unless the file has come
+/// to hold another bar there since the edge was offered.
+pub fn add_bar(
+    file: &mut ConfigFile,
+    edge: ScreenEdge,
+    displays: &Displays,
+    known: &[DisplayName],
+) -> bool {
+    let Ok(config) = file.config() else {
+        return false;
+    };
+    free_edges(&config, displays, known).contains(&edge) && file.add_surface(edge, displays)
 }
 
 /// What names `display` among `known` for good: the name of its monitor
@@ -404,23 +401,6 @@ mod tests {
     }
 
     #[test]
-    fn an_answer_is_found_by_its_option_and_place() {
-        let bar = bar("edge = \"top\"\nthickness = 40\n");
-        let known = [display("Main", 1, true)];
-        assert_eq!(
-            bar_change(&bar, &known, BarSetting::Edge, 2),
-            Some(BarChange::Edge(ScreenEdge::Left))
-        );
-        assert_eq!(
-            bar_change(&bar, &known, BarSetting::Displays, 3),
-            Some(BarChange::Displays(Displays::Chosen(vec![
-                DisplaySelector::Name("Main".into())
-            ])))
-        );
-        assert_eq!(bar_change(&bar, &known, BarSetting::Alignment, 0), None);
-    }
-
-    #[test]
     fn a_bar_is_made_thicker_and_thinner_by_steps_within_its_range() {
         assert_eq!(stepped(40., 4.), 44.);
         assert_eq!(stepped(40., -4.), 36.);
@@ -454,22 +434,28 @@ mod tests {
     }
 
     #[test]
-    fn a_bar_is_added_only_at_an_edge_no_bar_of_the_display_holds() {
+    fn a_bar_is_added_only_at_an_edge_no_bar_of_its_displays_holds() {
         let text = "[[surface]]\nedge = \"top\"\nthickness = 40\n\
                     [[surface]]\nedge = \"bottom\"\nthickness = 40\ndisplays = \"primary\"\n";
         let config: Config = toml::from_str(text).unwrap();
-        let main = display("Main", 1, true);
-        let side = display("Side", 2, false);
+        let known = [display("Main", 1, true), display("Side", 2, false)];
         assert_eq!(
-            free_edges(&config, Some(&main)),
+            free_edges(&config, &Displays::Primary, &known),
             [ScreenEdge::Left, ScreenEdge::Right]
         );
         assert_eq!(
-            free_edges(&config, Some(&side)),
+            free_edges(&config, &Displays::Others, &known),
             [ScreenEdge::Bottom, ScreenEdge::Left, ScreenEdge::Right]
         );
-        // The settings, which add a bar for every display, keep clear of
-        // a bar on any of them.
-        assert_eq!(unused_edges(&config), [ScreenEdge::Left, ScreenEdge::Right]);
+        // A bar for every display keeps clear of a bar on any of them.
+        assert_eq!(
+            free_edges(&config, &Displays::All, &known),
+            [ScreenEdge::Left, ScreenEdge::Right]
+        );
+        // With no display known, the primary one stands for them.
+        assert_eq!(
+            free_edges(&config, &Displays::All, &[]),
+            [ScreenEdge::Left, ScreenEdge::Right]
+        );
     }
 }

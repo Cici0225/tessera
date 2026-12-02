@@ -3,16 +3,14 @@
 
 //! The Bars part of the settings: the way to arrange the widgets on the
 //! bars themselves; a card for each bar with its widgets, the options its
-//! menu offers too, and its removal, which asks first; and a bar added at
-//! an edge no bar holds.
+//! menu offers too, and its removal, which asks first; and a bar added for
+//! every display at an edge no bar holds on any of them.
 
 use gpui::{AnyElement, Context, IntoElement, ParentElement, Styled, Window, div};
 
 use super::choose::Offer;
 use super::{Across, Control, Face, Holder, Menu, Settings, card, ground, held, line, note, wrap};
-use crate::bar_options::{
-    BarOption, BarSetting, bar_change, bar_options, edge_label, unused_edges,
-};
+use crate::bar_options::{BarOption, BarSetting, add_bar, bar_options, edge_label, free_edges};
 use crate::config::edit::Slot;
 use crate::config::{Config, Displays, SurfaceConfig};
 use crate::i18n::Language;
@@ -28,6 +26,7 @@ impl Settings {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
+        self.bar_answers.clear();
         let mut cards = vec![self.arranging(window, cx)];
         let removable = config.surfaces.len() > 1;
         for (index, surface) in config.surfaces.iter().enumerate() {
@@ -46,19 +45,17 @@ impl Settings {
         at: usize,
         cx: &mut Context<Self>,
     ) {
-        let bar = self
-            .config
-            .as_ref()
-            .and_then(|config| config.surfaces.get(surface));
-        let change = bar.and_then(|bar| bar_change(bar, KnownDisplays::all(cx), setting, at));
-        if let Some(change) = change {
+        let answers = self.bar_answers.get(&(surface, setting));
+        // What was shown, though the displays may have changed since.
+        if let Some(change) = answers.and_then(|answers| answers.get(at)).cloned() {
             self.change(cx, |file| change.write(surface, file));
         }
     }
 
     /// Adds a bar for every display at `edge`.
     pub(super) fn add_bar(&mut self, edge: ScreenEdge, cx: &mut Context<Self>) {
-        self.change(cx, |file| file.add_surface(edge, &Displays::All));
+        let known = KnownDisplays::all(cx).to_vec();
+        self.change(cx, |file| add_bar(file, edge, &Displays::All, &known));
     }
 
     pub(super) fn remove_bar(&mut self, surface: usize, cx: &mut Context<Self>) {
@@ -137,13 +134,17 @@ impl Settings {
     ) -> gpui::Div {
         let theme = *cx.global::<Theme>();
         let title = Language::of(cx).say(option.setting.title());
-        let offers = { option.answers.into_iter().enumerate() }
-            .map(|(at, answer)| Offer {
+        let mut changes = Vec::new();
+        let mut offers = Vec::new();
+        for (at, answer) in option.answers.into_iter().enumerate() {
+            changes.push(answer.change);
+            offers.push(Offer {
                 text: answer.label,
                 control: Control::BarAnswer(index, option.setting, at),
                 chosen: answer.chosen,
-            })
-            .collect();
+            });
+        }
+        self.bar_answers.insert((index, option.setting), changes);
         let room = self.room_beside(title, Across::Page, &theme, window);
         let menu = Control::Menu(Menu::Bar(index, option.setting));
         let chooser = self.one_of(menu, offers, room, window, cx);
@@ -192,7 +193,7 @@ impl Settings {
     ) -> Option<AnyElement> {
         let theme = *cx.global::<Theme>();
         let language = Language::of(cx);
-        let edges = unused_edges(config);
+        let edges = free_edges(config, &Displays::All, KnownDisplays::all(cx));
         if edges.is_empty() {
             return None;
         }

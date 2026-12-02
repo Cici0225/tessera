@@ -839,7 +839,7 @@ impl Panel {
             },
         };
         match PopupAnchor::at_point(window, event.position, cx) {
-            Ok(anchor) => BarMenu::open(self.surface, target, anchor, window, cx),
+            Ok(anchor) => BarMenu::open(self.surface, target, anchor, cx),
             Err(error) => report!("the menu of the bar has nowhere to open: {error:#}"),
         }
     }
