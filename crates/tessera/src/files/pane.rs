@@ -2610,10 +2610,13 @@ impl FolderPane {
     }
 
     /// The line `index` of the list: a heading of a group, or the items
-    /// that stand side by side.
+    /// that stand side by side. `first_in_sight` is the index of the first
+    /// line in sight, read before the list lays out: GPUI calls this while
+    /// it holds the state of the list, so reading that state here panics.
     fn render_line(
         &mut self,
         index: usize,
+        first_in_sight: usize,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -2621,8 +2624,7 @@ impl FolderPane {
         let shape = self.look.shape(self.zoom);
         self.scale.set(window.scale_factor());
         // The rows nearest the top of what is in sight are pictured first.
-        let top = self.list.logical_scroll_top().item_ix;
-        let priority = index.saturating_sub(top) as u32;
+        let priority = index.saturating_sub(first_in_sight) as u32;
         let element = match self.lines.get(index).cloned() {
             Some(Line::Heading { label, count }) => self.render_heading(&label, count, &theme, cx),
             Some(Line::Items(range)) if self.look == Look::Details => {
@@ -2754,8 +2756,11 @@ impl FolderPane {
 
     fn render_list(&mut self, theme: &Theme, cx: &mut Context<Self>) -> AnyElement {
         let this = cx.entity();
+        let first_in_sight = self.list.logical_scroll_top().item_ix;
         let lines = list(self.list.clone(), move |index, window, cx| {
-            this.update(cx, |this, cx| this.render_line(index, window, cx))
+            this.update(cx, |this, cx| {
+                this.render_line(index, first_in_sight, window, cx)
+            })
         })
         .flex_1()
         .py(theme.spacing.tiny);
