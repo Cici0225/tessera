@@ -31,12 +31,44 @@ jobs:
       - name: Apply the fixes
         shell: pwsh
         run: ./patches/patches/apply.ps1 -Root ./src
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: src
+      - name: Check the sources compile
+        working-directory: src
+        shell: pwsh
+        run: |
+          cargo check --locked 2>&1 | Out-File -FilePath ../check.log -Encoding utf8
+          if ($LASTEXITCODE -ne 0) {
+            $lines = Get-Content ../check.log
+            $kept = New-Object System.Collections.Generic.List[string]
+            $take = 0
+            foreach ($line in $lines) {
+              if ($line -match '^error') { $take = 7 }
+              if ($take -gt 0 -and $line.Trim()) { $kept.Add($line.Trim()); $take-- }
+              if (($kept -join ' ').Length -gt 1500) { break }
+            }
+            $text = ($kept -join ' | ') -replace '%', '%25'
+            Write-Output "::error title=cargo check::$text"
+            $lines | Select-Object -Last 80
+            exit 1
+          }
       - name: Build
         working-directory: src
-        run: cargo build --release --locked
+        shell: pwsh
+        run: |
+          cargo build --release --locked 2>&1 | Out-File -FilePath ../build.log -Encoding utf8
+          if ($LASTEXITCODE -ne 0) {
+            $lines = Get-Content ../build.log
+            $kept = New-Object System.Collections.Generic.List[string]
+            $take = 0
+            foreach ($line in $lines) {
+              if ($line -match '^error') { $take = 7 }
+              if ($take -gt 0 -and $line.Trim()) { $kept.Add($line.Trim()); $take-- }
+              if (($kept -join ' ').Length -gt 1500) { break }
+            }
+            $text = ($kept -join ' | ') -replace '%', '%25'
+            Write-Output "::error title=cargo build::$text"
+            $lines | Select-Object -Last 80
+            exit 1
+          }
       - name: Publish
         shell: pwsh
         env:
