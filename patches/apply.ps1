@@ -4,9 +4,8 @@
 #      as the Bluetooth glyph beside it and as high above the pill;
 #   3. the pills of the bars and the Start menu take the accent color of
 #      Windows, the pills under a pane of frosted glass;
-#   4. a button of the dock draws nothing under its icon while no window of
-#      its application is in front, and is dragged to another place, where
-#      the order of the buttons is kept.
+#   4. a button of the dock draws nothing under its icon, and is dragged to
+#      another place, where the order of the buttons is kept.
 param([string]$Root = '.')
 $ErrorActionPreference = 'Stop'
 $src = Join-Path $Root 'crates/tessera/src'
@@ -56,10 +55,11 @@ const ICON_SIGNAL: &str = "\u{e870}";
 const SIGNAL_SCALE: f32 = 1.2;
 /// How far below the middle of its line `ui::icon` draws a glyph, as a
 /// part of the size of the icon, and how much further the signal is
-/// raised, so that its foot is a little higher than that of the
+/// raised, in logical pixels: its bars sit low in their line, and raised
+/// so far their foot is a little higher above the pill than that of the
 /// Bluetooth glyph beside it.
 const SIGNAL_DROP: f32 = 0.08;
-const SIGNAL_RISE: f32 = 1.;
+const SIGNAL_RISE: f32 = 5.;
 '@
 $signalFrom = @'
             .child(icon(&theme, glyph(network)).text_color(color))
@@ -299,14 +299,11 @@ $groundFrom = @'
         );
 '@
 $groundTo = @'
-        // Nothing lies under the picture of a button while no window of
-        // its application is in front: the icons stand on the pill as
-        // they are.
-        let background = mix(
-            theme.colors.on_surface.opacity(0.),
-            theme.colors.secondary_container,
-            active,
-        );
+        // Nothing lies under the picture of a button, whichever of its
+        // windows is in front: the icons stand on the pill as they are,
+        // and the mark under the button says which window is in front.
+        // Only a button that asks for attention is tinted, as it pulses.
+        let background = theme.colors.on_surface.opacity(0.);
 '@
 $dragFrom = @'
             false => button,
