@@ -121,7 +121,6 @@ Edit 'theme.rs' @(
     (Change $onBarFrom $onBarTo 'on_bar')
     (Change $checkDoc $accentedTo 'accented')
     (Change $globalAnchor $luminanceTo 'accent cache')
-    (Change 'accent.is_some_and(|accent| accent_color().unwrap_or(BUILT_IN_SEED) != accent)' 'accent.is_some_and(|read| accent().unwrap_or(BUILT_IN_SEED) != read)' 'is_stale accent')
 )
 
 $dockFrom = @'
