@@ -3,8 +3,9 @@
 #   2. the network widget draws the signal as the fan of Wi-Fi, with every
 #      arc whatever the signal is, as tall as the Bluetooth glyph beside it
 #      and with its foot as high;
-#   3. the pills of the bars and the Start menu take the accent color of
-#      Windows, the pills under a pane of frosted glass;
+#   3. the pills of the bars take the accent color of Windows, under a pane
+#      of frosted glass: milky toward the top, shaded and with a soft shadow
+#      at its bottom, a bright line round its edge;
 #   4. a button of the dock draws nothing under its icon, and is dragged to
 #      another place, where the order of the buttons is kept;
 #   5. the Start button of the dock is a white disc.
@@ -95,18 +96,11 @@ $onBarTo = @'
         }
     }
 
-    /// The fill of the pills of the bars: what `on_bar` gives them under a
-    /// pane of frosted glass, lighter along its top than along its bottom
-    /// and letting a little of what lies behind the pill through. A
-    /// gradient is all it costs to draw.
+    /// The fill of the pills of the bars: what `on_bar` gives them, the
+    /// colored wall behind the pane of frosted glass that `ui::glass` lays
+    /// over it.
     pub fn bar_fill(&self) -> Background {
-        let fill = self.on_bar(self.colors.surface_container);
-        linear_gradient(
-            0.,
-            linear_color_stop(crate::motion::mix(fill, black(), 0.08), 0.),
-            linear_color_stop(crate::motion::mix(fill, white(), 0.16), 1.),
-        )
-        .opacity(0.94)
+        self.on_bar(self.colors.surface_container).into()
 '@
 $checkDoc = '    /// Whether `text` is a theme file whose settings can be used.'
 $accentedTo = @'
@@ -144,7 +138,7 @@ fn accent() -> Option<[u8; 3]> {
 impl Global for Theme {}
 '@
 Edit 'theme.rs' @(
-    (Change 'use gpui::{Global, Hsla, Pixels, px, rgb};' 'use gpui::{Background, Global, Hsla, Pixels, black, linear_color_stop, linear_gradient, px, rgb, white};' 'theme colors')
+    (Change 'use gpui::{Global, Hsla, Pixels, px, rgb};' 'use gpui::{Background, Global, Hsla, Pixels, px, rgb};' 'theme colors')
     (Change 'use std::sync::Mutex;' "use std::sync::Mutex;`nuse std::time::{Duration, Instant};" 'theme imports')
     (Change $onBarFrom $onBarTo 'on_bar and bar_fill')
     (Change $checkDoc $accentedTo 'accented')
@@ -193,6 +187,115 @@ foreach ($file in Get-ChildItem -LiteralPath $src -Recurse -Filter '*.rs') {
     $glazed_any = $true
 }
 if (-not $glazed_any) { throw 'no pill takes the pane of glass' }
+
+# What a pill looks like once it takes the pane of glass as its first child.
+$pillGlazed = @'
+        .rounded(theme.shape.full)
+        .bg(theme.bar_fill())
+        .text_size(theme.typography.label_size)
+'@
+$pillGlass = @'
+        .relative()
+        .rounded(theme.shape.full)
+        .bg(theme.bar_fill())
+        .child(glass(theme.shape.full))
+        .text_size(theme.typography.label_size)
+'@
+$glazedFull = @'
+            .bg(theme.bar_fill())
+'@
+$glazedFullGlass = @'
+            .bg(theme.bar_fill())
+            .relative()
+            .child(glass(theme.shape.full))
+'@
+
+# The pane itself: `glass` draws it, and every pill takes it as the first of
+# its children, under what it holds.
+$glassDoc = @'
+/// How far below the middle of its line an icon is drawn, in parts of its
+'@
+$glassTo = @'
+/// The pane of frosted glass over a pill of the bars: the first child of a
+/// pill that is `relative`, rounded `corner` and filled with the color of
+/// the theme, lying under what the pill holds. As ground glass before a
+/// colored wall, it is milkier toward its top, where the light falls, than
+/// toward its bottom, which lies in its own shade and under a soft shadow;
+/// a thin bright line runs round its edge. It is flat shapes: nothing is
+/// blurred, so it costs no more than the gradient it takes the place of.
+pub fn glass(corner: Pixels) -> Div {
+    fn pane(corner: Pixels, fill: Background) -> Div {
+        div().absolute().size_full().rounded(corner).bg(fill)
+    }
+    /// An angle of a gradient that runs from the bottom of a shape up to
+    /// its top.
+    const UP: f32 = 0.;
+    div()
+        .absolute()
+        .size_full()
+        .shadow(vec![BoxShadow {
+            color: black().opacity(0.3),
+            offset: point(px(0.), px(1.5)),
+            blur_radius: px(5.),
+            spread_radius: px(0.),
+        }])
+        // The light falls from the top and a little from the left.
+        .child(pane(
+            corner,
+            linear_gradient(
+                UP,
+                linear_color_stop(white().opacity(0.04), 0.25),
+                linear_color_stop(white().opacity(0.38), 1.),
+            ),
+        ))
+        .child(pane(
+            corner,
+            linear_gradient(
+                90.,
+                linear_color_stop(white().opacity(0.08), 0.),
+                linear_color_stop(white().opacity(0.), 1.),
+            ),
+        ))
+        // The body of the pane, milky all over.
+        .child(pane(corner, white().opacity(0.16).into()))
+        // The bottom of the pane lies in its own shade, which makes it thick.
+        .child(pane(
+            corner,
+            linear_gradient(
+                UP,
+                linear_color_stop(black().opacity(0.14), 0.),
+                linear_color_stop(black().opacity(0.), 0.6),
+            ),
+        ))
+        // The bright line round the edge.
+        .child(
+            div()
+                .absolute()
+                .size_full()
+                .rounded(corner)
+                .border_1()
+                .border_color(white().opacity(0.5)),
+        )
+}
+
+/// How far below the middle of its line an icon is drawn, in parts of its
+'@
+Edit 'ui.rs' @(
+    (Change '    Window, canvas, div, font, point, px,' "    Background, BoxShadow, Window, black, canvas, div, font, linear_color_stop,`n    linear_gradient, point, px, white," 'ui imports')
+    (Change $pillGlazed $pillGlass 'pill takes the pane')
+    (Change $glassDoc $glassTo 'glass')
+)
+Edit 'modules/tray.rs' @(
+    (Change $glazedFull $glazedFullGlass 'tray takes the pane')
+    (Change 'use crate::ui::{Pick, icon, moved, state_layer};' 'use crate::ui::{Pick, glass, icon, moved, state_layer};' 'tray imports')
+)
+Edit 'modules/workspaces.rs' @(
+    (Change $glazedFull $glazedFullGlass 'workspaces take the pane')
+    (Change 'use crate::ui::{icon, state_layer, text_width};' 'use crate::ui::{glass, icon, state_layer, text_width};' 'workspaces imports')
+)
+Edit 'modules/windows.rs' @(
+    (Change 'use crate::ui::{Pick, icon, logo, one_line, state_layer};' 'use crate::ui::{Pick, glass, icon, logo, one_line, state_layer};' 'dock imports')
+)
 
 # 4. The dock
 $dockTypesAnchor = @'
@@ -398,6 +501,8 @@ $dockRootFrom = @'
 '@
 $dockRootTo = @'
             .bg(theme.bar_fill())
+            .relative()
+            .child(glass(theme.shape.large))
             .on_drag_move(cx.listener(
                 |this, event: &gpui::DragMoveEvent<DockDrag>, window, cx| {
                     let key = event.drag(cx).key;
