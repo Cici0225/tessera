@@ -1,11 +1,12 @@
 # Applies to a checkout of Tessera v0.4.4:
 #   1. the app menu of the Start menu keeps the pointer from the tiles under it;
-#   2. the network widget draws the signal as the bars of a phone do, as tall
-#      as the Bluetooth glyph beside it and as high above the pill;
+#   2. the network widget draws the signal as the fan of Wi-Fi, with every
+#      arc whatever the signal is, as tall as the Bluetooth glyph beside it;
 #   3. the pills of the bars and the Start menu take the accent color of
 #      Windows, the pills under a pane of frosted glass;
 #   4. a button of the dock draws nothing under its icon, and is dragged to
-#      another place, where the order of the buttons is kept.
+#      another place, where the order of the buttons is kept;
+#   5. the Start button of the dock is a white disc.
 param([string]$Root = '.')
 $ErrorActionPreference = 'Stop'
 $src = Join-Path $Root 'crates/tessera/src'
@@ -45,21 +46,14 @@ const ICONS_CELLULAR: [&str; 5] = ["\u{e86c}", "\u{e86d}", "\u{e86e}", "\u{e86f}
 '@
 $signalConstsTo = @'
 const ICONS_CELLULAR: [&str; 5] = ["\u{e86c}", "\u{e86d}", "\u{e86e}", "\u{e86f}", "\u{e870}"];
-/// The signal of the wireless network as the bars of a phone stand, with
-/// every bar whatever the signal is: one with fewer bars is that much
+/// The signal of the wireless network as the fan of Wi-Fi, three arcs
+/// over a dot, whatever the signal is: one with fewer arcs is that much
 /// smaller beside the other icons of the bar.
-const ICON_SIGNAL: &str = "\u{e870}";
+const ICON_SIGNAL: &str = "\u{e701}";
 /// How much larger than the icons of the theme the signal is drawn: its
-/// bars take a bit over three fifths of its size, where the Bluetooth
-/// glyph takes nine tenths, so a fifth larger the two are as tall.
+/// arcs take three quarters of its size, where the Bluetooth glyph takes
+/// nine tenths, so a fifth larger the two are as tall.
 const SIGNAL_SCALE: f32 = 1.2;
-/// How far below the middle of its line `ui::icon` draws a glyph, as a
-/// part of the size of the icon, and how much further the signal is
-/// raised, in logical pixels: its bars sit low in their line, and raised
-/// so far their foot is a little higher above the pill than that of the
-/// Bluetooth glyph beside it.
-const SIGNAL_DROP: f32 = 0.08;
-const SIGNAL_RISE: f32 = 5.;
 '@
 $signalFrom = @'
             .child(icon(&theme, glyph(network)).text_color(color))
@@ -67,7 +61,6 @@ $signalFrom = @'
 $signalTo = @'
             .child(
                 icon(&theme, ICON_SIGNAL)
-                    .top(theme.typography.icon_size * SIGNAL_DROP + px(SIGNAL_RISE))
                     .text_size(theme.typography.icon_size * SIGNAL_SCALE)
                     .text_color(color),
             )
@@ -305,6 +298,14 @@ $groundTo = @'
         // Only a button that asks for attention is tinted, as it pulses.
         let background = theme.colors.on_surface.opacity(0.);
 '@
+$startFrom = @'
+            .bg(state_layer(&theme, theme.colors.surface_container, state))
+'@
+$startTo = @'
+            // The Start button is a white disc, with its mark in the color
+            // of the theme on it.
+            .bg(state_layer(&theme, gpui::white(), state))
+'@
 $dragFrom = @'
             false => button,
         };
@@ -406,6 +407,7 @@ $dockRootTo = @'
         let list = match self.layout {
 '@
 Edit 'modules/windows.rs' @(
+    (Change $startFrom $startTo 'start disc')
     (Change $dockTypesAnchor $dockTypes 'dock types')
     (Change $fieldFrom $fieldTo 'dock field')
     (Change $born $bornTo 'dock constructor')
