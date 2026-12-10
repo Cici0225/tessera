@@ -1,5 +1,7 @@
-# Builds Tessera v0.4.4 with one fix: the Start menu's app menu keeps the
-# pointer from reaching the tiles drawn under it.
+# Builds Tessera v0.4.4 with the fixes kept in patches/apply.ps1: the Start
+# menu's app menu keeps the pointer from the tiles drawn under it, the Wi-Fi
+# icon of the bars is as tall as the icons beside it, and the pills of the bars
+# and the Start menu take the accent color of Windows.
 name: patched-menu
 
 on:
@@ -20,32 +22,30 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
+          path: patches
+      - uses: actions/checkout@v4
+        with:
           repository: redstone-md/tessera
           ref: v0.4.4
-      - name: Apply the fix
+          path: src
+      - name: Apply the fixes
         shell: pwsh
-        run: |
-          $path = "crates/tessera/src/modules/start/menu.rs"
-          $text = [System.IO.File]::ReadAllText($path)
-          $needle = '.id("app-menu")'
-          $count = ([regex]::Matches($text, [regex]::Escape($needle))).Count
-          if ($count -ne 1) { throw "Expected exactly one `"$needle`", found $count" }
-          $newline = if ($text.Contains("`r`n")) { "`r`n" } else { "`n" }
-          $text = $text.Replace($needle, $needle + $newline + '            .occlude()')
-          [System.IO.File]::WriteAllText($path, $text)
-          Select-String -Path $path -Pattern 'app-menu' -Context 0,1
+        run: ./patches/patches/apply.ps1 -Root ./src
       - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src
       - name: Build
+        working-directory: src
         run: cargo build --release --locked
       - name: Publish
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if (-not (Test-Path -LiteralPath target/release/tessera.exe)) { throw 'tessera.exe was not built' }
-          Copy-Item target/release/tessera.exe tessera-menu-fix.exe
-          gh release create "menu-fix-${{ github.run_number }}" tessera-menu-fix.exe `
+          if (-not (Test-Path -LiteralPath src/target/release/tessera.exe)) { throw 'tessera.exe was not built' }
+          Copy-Item src/target/release/tessera.exe tessera-patched.exe
+          gh release create "patched-${{ github.run_number }}" tessera-patched.exe `
             --repo "${{ github.repository }}" `
             --target "${{ github.sha }}" `
-            --title "Tessera v0.4.4 with Start menu fix" `
-            --notes "Tessera v0.4.4 built from the v0.4.4 tag with one line added: the app menu of the Start menu calls occlude(), so a click on a menu item no longer reaches the app tile under it."
+            --title "Tessera v0.4.4 patched" `
+            --notes "Tessera v0.4.4 built from the v0.4.4 tag with patches/apply.ps1 applied: the app menu of the Start menu keeps clicks from the tiles under it; the Wi-Fi icon of the bars is drawn at full size; the pills of the bars and the Start menu take the accent color of Windows."
