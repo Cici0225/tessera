@@ -1,8 +1,12 @@
 # Applies to a checkout of Tessera v0.4.4:
 #   1. the app menu of the Start menu keeps the pointer from the tiles under it;
-#   2. the network widget draws the Wi-Fi glyph with all its arcs, a fifth
-#      larger, so that it is as tall as the Bluetooth glyph beside it;
-#   3. the pills of the bars and the Start menu take the accent color of Windows.
+#   2. the network widget draws the signal as the bars of a phone do, as tall
+#      as the Bluetooth glyph beside it and as high above the pill;
+#   3. the pills of the bars and the Start menu take the accent color of
+#      Windows, the pills under a pane of frosted glass;
+#   4. a button of the dock draws nothing under its icon while no window of
+#      its application is in front, and is dragged to another place, where
+#      the order of the buttons is kept.
 param([string]$Root = '.')
 $ErrorActionPreference = 'Stop'
 $src = Join-Path $Root 'crates/tessera/src'
@@ -36,36 +40,44 @@ $menuTo = @'
 '@
 Edit 'modules/start/menu.rs' @(Change $menuFrom $menuTo 'app-menu root')
 
-# 2. The Wi-Fi icon
-$wifiConstsFrom = @'
+# 2. The signal of the network
+$signalConstsFrom = @'
 const ICONS_CELLULAR: [&str; 5] = ["\u{e86c}", "\u{e86d}", "\u{e86e}", "\u{e86f}", "\u{e870}"];
 '@
-$wifiConstsTo = @'
+$signalConstsTo = @'
 const ICONS_CELLULAR: [&str; 5] = ["\u{e86c}", "\u{e86d}", "\u{e86e}", "\u{e86f}", "\u{e870}"];
-/// The Wi-Fi glyph with all its arcs, whatever the signal is: one with
-/// fewer arcs is that much smaller beside the other icons of the bar.
-const ICON_WIFI: &str = "\u{e701}";
-/// How much larger than the icons of the theme the Wi-Fi glyph is drawn:
-/// its arcs take three quarters of its size, where the Bluetooth glyph
-/// takes nine tenths, so a fifth larger the two are as tall.
-const WIFI_SCALE: f32 = 1.2;
+/// The signal of the wireless network as the bars of a phone stand, with
+/// every bar whatever the signal is: one with fewer bars is that much
+/// smaller beside the other icons of the bar.
+const ICON_SIGNAL: &str = "\u{e870}";
+/// How much larger than the icons of the theme the signal is drawn: its
+/// bars take a bit over three fifths of its size, where the Bluetooth
+/// glyph takes nine tenths, so a fifth larger the two are as tall.
+const SIGNAL_SCALE: f32 = 1.2;
+/// How far below the middle of its line `ui::icon` draws a glyph, as a
+/// part of the size of the icon, and how much further the signal is
+/// raised, so that its foot is a little higher than that of the
+/// Bluetooth glyph beside it.
+const SIGNAL_DROP: f32 = 0.08;
+const SIGNAL_RISE: f32 = 1.;
 '@
-$wifiFrom = @'
+$signalFrom = @'
             .child(icon(&theme, glyph(network)).text_color(color))
 '@
-$wifiTo = @'
+$signalTo = @'
             .child(
-                icon(&theme, ICON_WIFI)
-                    .text_size(theme.typography.icon_size * WIFI_SCALE)
+                icon(&theme, ICON_SIGNAL)
+                    .top(theme.typography.icon_size * SIGNAL_DROP + px(SIGNAL_RISE))
+                    .text_size(theme.typography.icon_size * SIGNAL_SCALE)
                     .text_color(color),
             )
 '@
 Edit 'modules/network.rs' @(
-    (Change $wifiConstsFrom $wifiConstsTo 'network consts')
-    (Change $wifiFrom $wifiTo 'network icon')
+    (Change $signalConstsFrom $signalConstsTo 'network consts')
+    (Change $signalFrom $signalTo 'network icon')
 )
 
-# 3. The accent color
+# 3. The accent color, and the frosted glass over the pills
 $onBarFrom = @'
             self.colors.on_surface.opacity(0.)
         } else {
@@ -80,6 +92,20 @@ $onBarTo = @'
         } else {
             fill
         }
+    }
+
+    /// The fill of the pills of the bars: what `on_bar` gives them under a
+    /// pane of frosted glass, lighter along its top than along its bottom
+    /// and letting a little of what lies behind the pill through. A
+    /// gradient is all it costs to draw.
+    pub fn bar_fill(&self) -> Background {
+        let fill = self.on_bar(self.colors.surface_container);
+        linear_gradient(
+            0.,
+            linear_color_stop(crate::motion::mix(fill, black(), 0.08), 0.),
+            linear_color_stop(crate::motion::mix(fill, white(), 0.16), 1.),
+        )
+        .opacity(0.94)
 '@
 $checkDoc = '    /// Whether `text` is a theme file whose settings can be used.'
 $accentedTo = @'
@@ -96,7 +122,7 @@ $accentedTo = @'
     /// Whether `text` is a theme file whose settings can be used.
 '@
 $globalAnchor = 'impl Global for Theme {}'
-$luminanceTo = @'
+$accentCache = @'
 /// The accent color of Windows as it was last read, and when, so that the
 /// bars do not ask Windows for it for every pill they draw.
 static ACCENT: Mutex<(Option<[u8; 3]>, Option<Instant>)> = Mutex::new((None, None));
@@ -117,21 +143,12 @@ fn accent() -> Option<[u8; 3]> {
 impl Global for Theme {}
 '@
 Edit 'theme.rs' @(
+    (Change 'use gpui::{Global, Hsla, Pixels, px, rgb};' 'use gpui::{Background, Global, Hsla, Pixels, black, linear_color_stop, linear_gradient, px, rgb, white};' 'theme colors')
     (Change 'use std::sync::Mutex;' "use std::sync::Mutex;`nuse std::time::{Duration, Instant};" 'theme imports')
-    (Change $onBarFrom $onBarTo 'on_bar')
+    (Change $onBarFrom $onBarTo 'on_bar and bar_fill')
     (Change $checkDoc $accentedTo 'accented')
-    (Change $globalAnchor $luminanceTo 'accent cache')
+    (Change $globalAnchor $accentCache 'accent cache')
 )
-
-$dockFrom = @'
-            .bg(theme.colors.surface_container);
-        let list = match self.layout {
-'@
-$dockTo = @'
-            .bg(theme.on_bar(theme.colors.surface_container));
-        let list = match self.layout {
-'@
-Edit 'modules/windows.rs' @(Change $dockFrom $dockTo 'dock fill')
 
 $popupFrom = @'
 /// The root view of a popup window: a themed panel around stacked widgets.
@@ -161,4 +178,243 @@ $popupPanelTo = @'
 Edit 'popup.rs' @(
     (Change $popupFrom $popupTo 'start menu const')
     (Change $popupPanelFrom $popupPanelTo 'start menu fill')
+)
+
+# Every pill that paints what `on_bar` gives it takes the pane of glass.
+$plain = '.bg(theme.on_bar(theme.colors.surface_container))'
+$glazed = '.bg(theme.bar_fill())'
+$glazed_any = $false
+foreach ($file in Get-ChildItem -LiteralPath $src -Recurse -Filter '*.rs') {
+    $text = [System.IO.File]::ReadAllText($file.FullName)
+    if (-not $text.Contains($plain)) { continue }
+    [System.IO.File]::WriteAllText($file.FullName, $text.Replace($plain, $glazed))
+    "glazed $($file.Name)"
+    $glazed_any = $true
+}
+if (-not $glazed_any) { throw 'no pill takes the pane of glass' }
+
+# 4. The dock
+$dockTypesAnchor = @'
+/// The application the windows of the file manager of Tessera belong to.
+pub const FILES_APP: &str = "Tessera.Files";
+'@
+$dockTypes = @'
+/// The file, in the directory of the configuration, that keeps the order
+/// the buttons of the dock were dragged into: a name on every line.
+const ORDER_FILE: &str = "dock-order.txt";
+
+/// What is dragged from the dock: the button `key`, drawn beside the
+/// pointer by its picture.
+#[derive(Clone)]
+struct DockDrag {
+    key: usize,
+    icon: Icon,
+}
+
+/// The picture of the button that is dragged, beside the pointer.
+struct DraggedButton {
+    icon: Icon,
+    side: Pixels,
+}
+
+impl Render for DraggedButton {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        match self.icon.clone() {
+            Some(image) => img(image).size(self.side).into_any_element(),
+            None => div().size(self.side).into_any_element(),
+        }
+    }
+}
+
+/// The order the buttons of the dock were dragged into last, or `None`
+/// where they never were.
+fn read_order() -> Option<Vec<String>> {
+    let text = std::fs::read_to_string(crate::config::config_dir()?.join(ORDER_FILE)).ok()?;
+    let names: Vec<String> = text
+        .lines()
+        .map(str::to_owned)
+        .filter(|line| !line.is_empty())
+        .collect();
+    (!names.is_empty()).then_some(names)
+}
+
+/// Keeps the order `names` the buttons of the dock were dragged into.
+fn keep_order(names: &[String]) {
+    let Some(path) = crate::config::config_dir().map(|directory| directory.join(ORDER_FILE)) else {
+        return;
+    };
+    if let Err(error) = std::fs::write(&path, names.join("\n")) {
+        report!("the order of the dock could not be kept: {error}");
+    }
+}
+
+/// The application the windows of the file manager of Tessera belong to.
+pub const FILES_APP: &str = "Tessera.Files";
+'@
+$fieldFrom = @'
+    revealing: bool,
+}
+'@
+$fieldTo = @'
+    revealing: bool,
+    /// The order the buttons were dragged into, by the names they are
+    /// sorted by, once they were; then they keep it over `options.sort`.
+    arranged: Option<Vec<String>>,
+}
+'@
+$born = @'
+            revealing: false,
+        };
+'@
+$bornTo = @'
+            revealing: false,
+            arranged: read_order(),
+        };
+'@
+$sortFrom = @'
+        let order = options::order(&keys, self.options.sort);
+'@
+$sortTo = @'
+        let order = match &self.arranged {
+            // As the buttons were dragged; those the order does not name
+            // keep their places after them.
+            Some(names) => {
+                let mut dragged: Vec<usize> = (0..keys.len()).collect();
+                dragged.sort_by_key(|&index| {
+                    names
+                        .iter()
+                        .position(|name| name.eq_ignore_ascii_case(&keys[index].name))
+                        .unwrap_or(usize::MAX)
+                });
+                dragged
+            }
+            None => options::order(&keys, self.options.sort),
+        };
+'@
+$groundFrom = @'
+        let background = mix(
+            theme.colors.surface_container,
+            theme.colors.secondary_container,
+            active,
+        );
+'@
+$groundTo = @'
+        // Nothing lies under the picture of a button while no window of
+        // its application is in front: the icons stand on the pill as
+        // they are.
+        let background = mix(
+            theme.colors.on_surface.opacity(0.),
+            theme.colors.secondary_container,
+            active,
+        );
+'@
+$dragFrom = @'
+            false => button,
+        };
+        let shown_icon = match icon {
+'@
+$dragTo = @'
+            false => button,
+        };
+        // A button is dragged to another place among the buttons.
+        let dragged = icon.clone();
+        let ghost_side = theme.dock.icon_size;
+        let button = button.on_drag(
+            DockDrag { key, icon: icon.clone() },
+            move |_, _, _, cx| {
+                cx.new(|_| DraggedButton {
+                    icon: dragged.clone(),
+                    side: ghost_side,
+                })
+            },
+        );
+        let shown_icon = match icon {
+'@
+$rearrangeAnchor = '    /// Tells Windows where the windows of each button minimize to: the'
+$rearrange = @'
+    /// Puts the button `key` where the pointer is among the buttons, as
+    /// dragging it asks: before the first button whose middle lies beyond
+    /// the pointer. `across` is where the pointer is along a row, `down`
+    /// along a column. The order the buttons come into then is kept.
+    fn rearrange(&mut self, key: usize, across: Pixels, down: Pixels) {
+        let Some(from) = self
+            .items
+            .iter()
+            .position(|item| item.key == key && !item.leaving)
+        else {
+            return;
+        };
+        let middle = |item: &DockItem| {
+            item.bounds.get().map(|bounds| match self.layout {
+                Layout::Row => bounds.origin.x + bounds.size.width / 2.,
+                Layout::Column { .. } => bounds.origin.y + bounds.size.height / 2.,
+            })
+        };
+        let pointer = match self.layout {
+            Layout::Row => across,
+            Layout::Column { .. } => down,
+        };
+        let before = |item: &DockItem| middle(item).is_some_and(|at| at < pointer);
+        let last = self.items.iter().filter(|item| !item.leaving).count() - 1;
+        let to = self
+            .items
+            .iter()
+            .filter(|item| !item.leaving)
+            .filter(|item| before(*item))
+            .count()
+            - usize::from(before(&self.items[from]));
+        let to = to.min(last);
+        if to != from {
+            let item = self.items.remove(from);
+            self.items.insert(to, item);
+        }
+        self.arranged = Some(
+            self.items
+                .iter()
+                .filter(|item| !item.leaving)
+                .map(|item| item.sort_key().name)
+                .collect(),
+        );
+    }
+
+    /// Keeps the order the buttons of the dock were dragged into.
+    fn keep_arrangement(&self) {
+        if let Some(names) = &self.arranged {
+            keep_order(names);
+        }
+    }
+
+    /// Tells Windows where the windows of each button minimize to: the
+'@
+$dockRootFrom = @'
+            .bg(theme.colors.surface_container);
+        let list = match self.layout {
+'@
+$dockRootTo = @'
+            .bg(theme.bar_fill())
+            .on_drag_move(cx.listener(
+                |this, event: &gpui::DragMoveEvent<DockDrag>, window, cx| {
+                    let key = event.drag(cx).key;
+                    let position = window.mouse_position();
+                    this.rearrange(key, position.x, position.y);
+                    cx.notify();
+                },
+            ))
+            .on_drop(cx.listener(|this, drag: &DockDrag, window, cx| {
+                let position = window.mouse_position();
+                this.rearrange(drag.key, position.x, position.y);
+                this.keep_arrangement();
+                cx.notify();
+            }));
+        let list = match self.layout {
+'@
+Edit 'modules/windows.rs' @(
+    (Change $dockTypesAnchor $dockTypes 'dock types')
+    (Change $fieldFrom $fieldTo 'dock field')
+    (Change $born $bornTo 'dock constructor')
+    (Change $sortFrom $sortTo 'dock sort')
+    (Change $groundFrom $groundTo 'dock ground')
+    (Change $dragFrom $dragTo 'dock drag')
+    (Change $rearrangeAnchor $rearrange 'dock rearrange')
+    (Change $dockRootFrom $dockRootTo 'dock root')
 )
