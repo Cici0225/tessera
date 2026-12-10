@@ -1,7 +1,8 @@
 # Applies to a checkout of Tessera v0.4.4:
 #   1. the app menu of the Start menu keeps the pointer from the tiles under it;
 #   2. the network widget draws the signal as the fan of Wi-Fi, with every
-#      arc whatever the signal is, as tall as the Bluetooth glyph beside it;
+#      arc whatever the signal is, as tall as the Bluetooth glyph beside it
+#      and with its foot as high;
 #   3. the pills of the bars and the Start menu take the accent color of
 #      Windows, the pills under a pane of frosted glass;
 #   4. a button of the dock draws nothing under its icon, and is dragged to
@@ -54,6 +55,10 @@ const ICON_SIGNAL: &str = "\u{e701}";
 /// arcs take three quarters of its size, where the Bluetooth glyph takes
 /// nine tenths, so a fifth larger the two are as tall.
 const SIGNAL_SCALE: f32 = 1.2;
+/// How far the signal is raised above where an icon is drawn, in pixels:
+/// the box of the larger character lies that much lower in the pill, so
+/// raised that far its foot is as high as that of the Bluetooth glyph.
+const SIGNAL_LIFT: f32 = 2.;
 '@
 $signalFrom = @'
             .child(icon(&theme, glyph(network)).text_color(color))
@@ -62,12 +67,15 @@ $signalTo = @'
             .child(
                 icon(&theme, ICON_SIGNAL)
                     .text_size(theme.typography.icon_size * SIGNAL_SCALE)
-                    .text_color(color),
+                    .text_color(color)
+                    .top(theme.typography.icon_size * ICON_DROP - px(SIGNAL_LIFT)),
             )
 '@
+Edit 'ui.rs' @(Change 'const ICON_DROP: f32 = 0.08;' 'pub const ICON_DROP: f32 = 0.08;' 'icon drop')
 Edit 'modules/network.rs' @(
     (Change $signalConstsFrom $signalConstsTo 'network consts')
     (Change $signalFrom $signalTo 'network icon')
+    (Change 'use crate::ui::{icon, pill};' 'use crate::ui::{icon, pill, ICON_DROP};' 'network imports')
 )
 
 # 3. The accent color, and the frosted glass over the pills
