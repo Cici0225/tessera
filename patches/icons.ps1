@@ -400,6 +400,22 @@ fn choose_file(kind: &str) -> Option<PathBuf> {
     }
 }
 
+/// Copies `picked` beside the configuration as `name`, and writes it to
+/// the `icons` table for the application known by `key`; what went wrong
+/// otherwise. Needs no window: the settings may have closed meanwhile.
+fn keep(picked: &std::path::Path, name: &str, key: &str) -> Result<(), String> {
+    let folder = config_dir()
+        .ok_or("there is no place for a configuration")?
+        .join("icons");
+    std::fs::create_dir_all(&folder)
+        .and_then(|()| std::fs::copy(picked, folder.join(name)).map(|_| ()))
+        .map_err(|error| error.to_string())?;
+    ConfigFile::change(|file| {
+        file.set_in("icons", key, Some(toml_edit::Value::from(format!("icons/{name}"))));
+        Ok(())
+    })
+}
+
 /// The applications of the Start menu with their icons.
 pub struct AppIconList {
     /// `None` until they were read.
@@ -467,69 +483,39 @@ impl AppIconList {
         self.choosing = true;
         self.failure = None;
         cx.notify();
-        let (sent, answers) = async_channel::bounded::<Option<PathBuf>>(1);
-        let kind = format!("{} ({KINDS})", Language::of(cx).say("Icon"));
-        // The dialog has its own thread, so that the shell goes on being
-        // drawn and answered while it is open.
-        std::thread::spawn(move || {
-            let _ = sent.send_blocking(choose_file(&kind));
-        });
-        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
-            let picked = answers.recv().await.ok().flatten();
-            this.update(cx, |this, cx| this.chosen(index, picked, cx))
-                .ok();
-        })
-        .detach();
-    }
-
-    /// Keeps the icon `picked` for the application at `index` once the file
-    /// is copied beside the configuration; `None` where nothing was chosen.
-    fn chosen(&mut self, index: usize, picked: Option<PathBuf>, cx: &mut Context<Self>) {
-        self.choosing = false;
-        let Some(picked) = picked else {
-            cx.notify();
-            return;
-        };
         let Some(row) = self.rows.as_ref().and_then(|rows| rows.get(index)).cloned() else {
+            self.choosing = false;
             return;
         };
-        let Some(folder) = config_dir().map(|directory| directory.join("icons")) else {
-            return;
-        };
-        let name = stored_name(&row.shortcut.name, &picked);
-        let key = row.key.clone();
-        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
-            let copied = cx.background_executor().spawn(async move {
-                std::fs::create_dir_all(&folder)
-                    .and_then(|()| std::fs::copy(&picked, folder.join(&name)))
-                    .map(|_| name)
+        let (sent, answers) = async_channel::bounded::<Option<Result<(), String>>>(1);
+        let kind = format!("{} ({KINDS})", Language::of(cx).say("Icon"));
+        let (application, key) = (row.shortcut.name.clone(), row.key);
+        let failed = format!("{}: ", Language::of(cx).say("The icon could not be kept"));
+        // The dialog has its own thread, so that the shell goes on being
+        // drawn and answered while it is open. It keeps the file itself:
+        // the dialog takes the attention from the shell, which closes the
+        // settings, and with them this list, before anything is chosen.
+        std::thread::spawn(move || {
+            let kept = choose_file(&kind)
+                .map(|picked| keep(&picked, &stored_name(&application, &picked), &key));
+            let _ = sent.send_blocking(kept);
+        });
+        let this = cx.entity().downgrade();
+        // A task of the application, not of this list, which may be gone.
+        App::spawn(cx, async move |cx: &mut AsyncApp| {
+            let kept = answers.recv().await.ok().flatten();
+            if matches!(kept, Some(Ok(()))) {
+                let _ = cx.update(|cx| cx.defer(Shell::config_changed));
+            }
+            let _ = this.update(cx, |this, cx| {
+                this.choosing = false;
+                this.failure = kept
+                    .and_then(|kept| kept.err())
+                    .map(|error| SharedString::from(format!("{failed}{error}")));
+                cx.notify();
             });
-            let copied = copied.await;
-            this.update(cx, |this, cx| this.stored(&key, copied, cx))
-                .ok();
         })
         .detach();
-        cx.notify();
-    }
-
-    /// Writes to the `icons` table what is kept for the application known
-    /// by `key`: the icon copied as `Ok(name)`, or nothing.
-    fn stored(&mut self, key: &str, copied: std::io::Result<String>, cx: &mut Context<Self>) {
-        let language = Language::of(cx);
-        let written = match &copied {
-            Ok(name) => ConfigFile::change(|file| {
-                file.set_in("icons", key, Some(toml_edit::Value::from(format!("icons/{name}"))));
-                Ok(())
-            }),
-            Err(error) => {
-                self.failure = Some(format!("{}: {error}", language.say("The icon could not be kept")).into());
-                return;
-            }
-        };
-        match written {
-            Ok(()) => cx.defer(Shell::config_changed),
-            Err(error) => self.failure = Some(error.into()),
-        }
         cx.notify();
     }
 
