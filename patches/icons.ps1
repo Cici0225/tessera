@@ -209,15 +209,18 @@ $appIcons = @'
 //! **Themes** in the settings.
 #![allow(unsafe_code)]
 
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::os::windows::ffi::OsStringExt;
 use std::path::PathBuf;
+use std::rc::Rc;
 
 use anyhow::Context as _;
 use gpui::{
-    AnyElement, AnyView, App, AppContext, AsyncApp, Context, InteractiveElement, IntoElement,
-    ParentElement, Pixels, Render, SharedString, Stateful, StatefulInteractiveElement, Styled,
-    WeakEntity, Window, div, img, px,
+    AnyElement, AnyView, App, AppContext, AsyncApp, Bounds, Context, InteractiveElement,
+    IntoElement, MouseButton, MouseDownEvent, MouseMoveEvent, ParentElement, Pixels, Render,
+    ScrollHandle, ScrollWheelEvent, SharedString, Stateful, StatefulInteractiveElement, Styled,
+    WeakEntity, Window, canvas, div, img, point, px,
 };
 use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, CoCreateInstance, CoInitializeEx, CoTaskMemFree,
@@ -256,6 +259,13 @@ const CHIP_HEIGHT: Pixels = px(26.);
 
 /// The kinds of file an icon is chosen from.
 const KINDS: &str = "*.ico;*.png";
+
+/// How wide the bar at the right of the list is, and the handle on it.
+const BAR_WIDTH: Pixels = px(14.);
+const HANDLE_WIDTH: Pixels = px(6.);
+
+/// How long the handle of the bar is at least.
+const HANDLE_LEAST: Pixels = px(24.);
 
 /// An application of the list.
 #[derive(Clone)]
@@ -431,6 +441,12 @@ pub struct AppIconList {
     choosing: bool,
     /// Why the icon chosen last was not shown.
     failure: Option<SharedString>,
+    /// Where the list is scrolled to.
+    scroll: ScrollHandle,
+    /// While the handle of the bar is held.
+    dragging: bool,
+    /// Where the bar was painted last, in window coordinates.
+    track: Rc<Cell<Bounds<Pixels>>>,
 }
 
 impl AppIconList {
@@ -458,6 +474,9 @@ impl AppIconList {
             icons: IconBudget::new(ICONS_PER_FRAME),
             choosing: false,
             failure: None,
+            scroll: ScrollHandle::new(),
+            dragging: false,
+            track: Rc::default(),
         }
     }
 
@@ -542,6 +561,102 @@ impl AppIconList {
             }
         }
         cx.notify();
+    }
+
+    /// How high the rows of the list are together, with `gap` between them.
+    fn content_height(&self, gap: Pixels) -> Pixels {
+        let count = self.rows.as_ref().map_or(0, Vec::len);
+        px(count as f32 * f32::from(ROW_HEIGHT) + count.saturating_sub(1) as f32 * f32::from(gap))
+    }
+
+    /// How high the list is: as high as its rows, and at most `LIST_HEIGHT`.
+    fn shown_height(&self, gap: Pixels) -> Pixels {
+        self.content_height(gap).min(LIST_HEIGHT)
+    }
+
+    /// How long the handle of the bar is: the share of the list that is
+    /// shown, and `HANDLE_LEAST` at least.
+    fn handle_height(&self, gap: Pixels) -> Pixels {
+        let height = self.shown_height(gap);
+        (height * f32::from(height) / f32::from(self.content_height(gap))).max(HANDLE_LEAST)
+    }
+
+    /// Has the list scrolled to `share` of its way down.
+    fn scroll_to(&mut self, share: f32, gap: Pixels, cx: &mut Context<Self>) {
+        let most = self.content_height(gap) - self.shown_height(gap);
+        self.scroll
+            .set_offset(point(px(0.), px(-share.clamp(0., 1.) * f32::from(most.max(px(0.))))));
+        cx.notify();
+    }
+
+    /// The share of the way down the list that a pointer at `y` of the
+    /// window asks for on the bar.
+    fn share_under(&self, y: Pixels, gap: Pixels) -> f32 {
+        let track = self.track.get();
+        let handle = f32::from(self.handle_height(gap));
+        let travel = f32::from(track.size.height) - handle;
+        if travel <= 0. {
+            return 0.;
+        }
+        ((f32::from(y) - f32::from(track.origin.y) - handle / 2.) / travel).clamp(0., 1.)
+    }
+
+    /// Follows the pointer while the handle of the bar is held.
+    fn follow(&mut self, event: &MouseMoveEvent, gap: Pixels, cx: &mut Context<Self>) {
+        if !self.dragging {
+            return;
+        }
+        if event.pressed_button == Some(MouseButton::Left) {
+            let share = self.share_under(event.position.y, gap);
+            self.scroll_to(share, gap, cx);
+        } else {
+            self.dragging = false;
+        }
+    }
+
+    /// The bar at the right of the list, where the list is longer than it
+    /// is high: a handle as long as the share of the list that is shown,
+    /// which a click or a drag takes the list where it is put.
+    fn bar(&mut self, gap: Pixels, theme: &Theme, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let height = self.shown_height(gap);
+        let way = f32::from(self.content_height(gap) - height);
+        if way <= 0.5 {
+            return None;
+        }
+        let handle = self.handle_height(gap);
+        let shown = (-f32::from(self.scroll.offset().y) / way).clamp(0., 1.);
+        let track = self.track.clone();
+        let side = (BAR_WIDTH - HANDLE_WIDTH) / 2.;
+        let bar = div()
+            .id("app-icons-bar")
+            .flex_none()
+            .w(BAR_WIDTH)
+            .h(height)
+            .relative()
+            .child(
+                canvas(move |bounds, _, _| track.set(bounds), |_, _, _, _| {})
+                    .absolute()
+                    .size_full(),
+            )
+            .child(
+                div()
+                    .absolute()
+                    .top(px(shown * f32::from(height - handle)))
+                    .left(side)
+                    .w(HANDLE_WIDTH)
+                    .h(handle)
+                    .rounded(theme.shape.full)
+                    .bg(theme.colors.on_surface_variant.opacity(0.45)),
+            )
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, event: &MouseDownEvent, _, cx| {
+                    this.dragging = true;
+                    let share = this.share_under(event.position.y, gap);
+                    this.scroll_to(share, gap, cx);
+                }),
+            );
+        Some(bar.into_any_element())
     }
 
     /// A button of the row `index`: the one that has an icon chosen, or,
@@ -658,7 +773,26 @@ impl Render for AppIconList {
                 .text_color(theme.colors.on_surface_variant)
                 .child(text)
         };
-        let mut frame = div().flex().flex_col().w_full().gap(theme.spacing.tiny);
+        let gap = theme.spacing.tiny;
+        let mut frame = div()
+            .id("app-icons-frame")
+            .flex()
+            .flex_col()
+            .w_full()
+            .gap(gap)
+            // The pointer is followed while the handle of the bar is held,
+            // wherever it is over the list.
+            .on_mouse_move(cx.listener(move |this, event: &MouseMoveEvent, _, cx| {
+                this.follow(event, gap, cx);
+            }))
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(move |this, _, _, _| this.dragging = false),
+            )
+            .on_mouse_up_out(
+                MouseButton::Left,
+                cx.listener(move |this, _, _, _| this.dragging = false),
+            );
         if let Some(failure) = self.failure.clone() {
             frame = frame.child(div().text_color(theme.colors.primary).child(failure));
         }
@@ -667,19 +801,29 @@ impl Render for AppIconList {
         if let Some(count) = count {
             let mut list = div()
                 .id("app-icons")
-                .flex_none()
-                .w_full()
+                .flex_1()
+                .min_w_0()
                 .max_h(LIST_HEIGHT)
                 .overflow_y_scroll()
+                .track_scroll(&self.scroll)
                 .flex()
                 .flex_col()
-                .gap(theme.spacing.tiny);
+                .gap(gap)
+                // The bar is drawn anew with the list it belongs to.
+                .on_scroll_wheel(cx.listener(move |_, _: &ScrollWheelEvent, _, cx| cx.notify()));
             for index in 0..count {
                 list = list.child(self.row(index, &theme, language, window, cx));
             }
             let empty = language.say("The Start menu holds no application.");
             frame = frame.children((count == 0).then(|| quiet(empty)));
-            frame = frame.children((count > 0).then_some(list));
+            let bar = self.bar(gap, &theme, cx);
+            frame = frame.children((count > 0).then(|| {
+                div()
+                    .flex()
+                    .w_full()
+                    .child(list)
+                    .children(bar)
+            }));
         } else {
             frame = frame.child(quiet("Reading\u{2026}"));
         }
