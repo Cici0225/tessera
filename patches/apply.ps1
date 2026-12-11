@@ -8,10 +8,13 @@
 #      to the top edge, a bright line round it, the bar showing through;
 #   4. a button of the dock draws nothing under its icon, and is dragged to
 #      another place, where the order of the buttons is kept;
-#   5. the Start button of the dock is a white disc;
+#   5. the Start button draws nothing under its mark;
 #   6. as the settings say, the pills of the bars are painted with a color
 #      taken from the screen instead of the pane of glass;
-#   7. a clock whose format shows seconds repaints every second.
+#   7. a clock whose format shows seconds repaints every second;
+#   8. the buttons of the notification area draw no disc under their icons;
+#   9. as the settings say, each widget of the bars sets the height of its
+#      own pills.
 param([string]$Root = '.')
 $ErrorActionPreference = 'Stop'
 $src = Join-Path $Root 'crates/tessera/src'
@@ -450,9 +453,9 @@ $startFrom = @'
             .bg(state_layer(&theme, theme.colors.surface_container, state))
 '@
 $startTo = @'
-            // The Start button is a white disc, with its mark in the color
-            // of the theme on it.
-            .bg(state_layer(&theme, gpui::white(), state))
+            // Nothing lies under the mark of the Start button: it stands on
+            // the pill as the icons beside it do.
+            .bg(state_layer(&theme, theme.colors.on_surface.opacity(0.), state))
 '@
 $dragFrom = @'
             false => button,
@@ -1142,4 +1145,184 @@ Edit 'modules/clock.rs' @(
     (Change $clockLoopFrom $clockLoopTo 'clock loop')
     (Change $clockMinuteFrom $clockMinuteTo 'clock tick length')
     (Change $clockTestFrom $clockTestTo 'clock test')
+)
+
+# 8. No disc under the icons of the notification area. The ground of a
+#    button, and of the button that shows the icons left out, is nothing
+#    where nothing is the matter; the hover, the press and the open state
+#    still tint it.
+$discFrom = @'
+        .bg(state_layer(
+            theme,
+            theme.on_bar(theme.colors.surface_container),
+            state,
+        ))
+'@
+$discTo = @'
+        .bg(state_layer(
+            theme,
+            theme.colors.on_surface.opacity(0.),
+            state,
+        ))
+'@
+$moreFrom = @'
+        let ground = mix(
+            theme.on_bar(colors.surface_container),
+            colors.secondary_container,
+            open,
+        );
+'@
+$moreTo = @'
+        let ground = mix(
+            theme.colors.on_surface.opacity(0.),
+            colors.secondary_container,
+            open,
+        );
+'@
+Edit 'modules/tray.rs' @(
+    (Change $discFrom $discTo 'no disc under a tray icon')
+    (Change $moreFrom $moreTo 'no disc under the tray overflow button')
+)
+
+# 9. The height of the pills of each widget.
+#    What a widget builds keeps the height its layout gives it; every part
+#    that draws a pill takes the theme as the widget showing it has it.
+$heightsDoc = '/// A floating, fully rounded container that holds a group of bar content.'
+$heightsTo = @'
+/// The height of the pills of every widget whose layout gives it one, by
+/// the view that shows the widget.
+static HEIGHTS: std::sync::Mutex<Vec<(gpui::EntityId, Pixels)>> =
+    std::sync::Mutex::new(Vec::new());
+
+/// Keeps `height` as the height of the pills of the widget shown by `view`,
+/// where its layout gives one in pixels; where it gives none, or one that
+/// is not between 20 and 64, the height of the theme is taken again.
+pub fn set_widget_height(view: gpui::EntityId, height: Option<f64>) {
+    let Ok(mut heights) = HEIGHTS.lock() else {
+        return;
+    };
+    heights.retain(|(shown, _)| *shown != view);
+    if let Some(height) = height.filter(|height| (20. ..=64.).contains(height)) {
+        heights.push((view, px(height as f32)));
+    }
+}
+
+/// The theme as the widget shown by `cx` takes it: the theme of the shell,
+/// with the height its layout gives its pills, where it gives one.
+pub fn widget_theme<V: 'static>(cx: &gpui::Context<V>) -> Theme {
+    let mut theme = *cx.global::<Theme>();
+    let shown = cx.entity_id();
+    if let Ok(heights) = HEIGHTS.lock()
+        && let Some((_, height)) = heights.iter().find(|(view, _)| *view == shown)
+    {
+        theme.bar.pill_height = *height;
+    }
+    theme
+}
+
+/// A floating, fully rounded container that holds a group of bar content.
+'@
+$builtFrom = @'
+        Some(factory(&context, cx))
+'@
+$builtTo = @'
+        let view = factory(&context, cx);
+        crate::ui::set_widget_height(view.entity_id(), context.number("height"));
+        Some(view)
+'@
+Edit 'ui.rs' @(Change $heightsDoc $heightsTo 'heights of the widgets')
+Edit 'module.rs' @(Change $builtFrom $builtTo 'a widget keeps its height')
+
+# Every part that draws a pill takes the theme as its own widget has it.
+# Each of these files holds the line in functions that are given the
+# context of the view that draws, which is what `widget_theme` asks for.
+function EditAll([string[]]$parts, [string]$from, [string]$to) {
+    foreach ($relative in $parts) {
+        $path = Join-Path $src $relative
+        $text = [System.IO.File]::ReadAllText($path)
+        $count = ([regex]::Matches($text, [regex]::Escape($from))).Count
+        if ($count -lt 1) { throw "${relative}: expected '$from', found none" }
+        [System.IO.File]::WriteAllText($path, $text.Replace($from, $to))
+    }
+    "patched the theme of $($parts.Count) parts"
+}
+EditAll @(
+    'extension/widget.rs'
+    'flyout.rs'
+    'modules/bluetooth.rs'
+    'modules/brightness.rs'
+    'modules/clipboard.rs'
+    'modules/command.rs'
+    'modules/devices.rs'
+    'modules/focused.rs'
+    'modules/hdr.rs'
+    'modules/keyboard.rs'
+    'modules/label.rs'
+    'modules/look.rs'
+    'modules/marketplace.rs'
+    'modules/media.rs'
+    'modules/network.rs'
+    'modules/notifications.rs'
+    'modules/plan.rs'
+    'modules/privacy.rs'
+    'modules/problems.rs'
+    'modules/session.rs'
+    'modules/settings.rs'
+    'modules/sound.rs'
+    'modules/system.rs'
+    'modules/tiling.rs'
+    'modules/trash.rs'
+    'modules/update.rs'
+    'modules/user.rs'
+    'modules/wallpaper.rs'
+    'modules/winx.rs'
+    'window_actions/kill.rs'
+) 'let theme = *cx.global::<Theme>();' 'let theme = crate::ui::widget_theme(cx);'
+Edit 'modules/clock.rs' @(
+    (Change '        pill(cx.global::<Theme>())' '        pill(&crate::ui::widget_theme(cx))' 'clock takes its height')
+)
+
+# The settings: on the card of each widget of the bars, its height, as a
+# number from 20 to 64 by 4; 40 is what one step up from the theme's gives.
+$stylesLine = 'const STYLES: Kind = Kind::Choice(&[("Wave", Answer::Unset), ("Text", Answer::Text("text"))]);'
+$stylesTo = @'
+const STYLES: Kind = Kind::Choice(&[("Wave", Answer::Unset), ("Text", Answer::Text("text"))]);
+
+/// The height of the pills of a widget of the bars, in pixels. Without the
+/// key the height is the one the theme gives.
+const HEIGHT: Kind = Kind::Count {
+    min: 20,
+    max: 64,
+    step: 4,
+    start: 40,
+    unset: "Default",
+};
+'@
+$clockAnchor = @'
+            Answer::Text("%a, %-d %b  %H:%M"),
+        ]),
+    },
+'@
+$networkAnchor = @'
+        kind: Kind::Choice(&[("Name", Answer::Unset), ("Icon", Answer::Text("icon"))]),
+    },
+'@
+$heightOf = {
+    param($card, $widget)
+    '    Setting {{ section: Section::Widgets, card: "{0}", title: "Height", target: Target::Widget("{1}", "height"), shown: Shown::Always, kind: HEIGHT }},' -f $card, $widget
+}
+$clockHeight = (& $heightOf 'Clock' 'clock') -join "`n"
+$otherHeights = (@(
+    (& $heightOf 'Network' 'network')
+    (& $heightOf 'Tray' 'tray')
+    (& $heightOf 'Media' 'media')
+    (& $heightOf 'Devices' 'devices')
+    (& $heightOf 'Recycle Bin' 'trash')
+    (& $heightOf 'Bluetooth' 'bluetooth-button')
+    (& $heightOf 'Volume' 'volume')
+)) -join "`n"
+Edit 'modules/settings.rs' @(
+    (Change $stylesLine $stylesTo 'height kind')
+    (Change $clockAnchor ($clockAnchor + "`n" + $clockHeight) 'clock height')
+    (Change $networkAnchor ($networkAnchor + "`n" + $otherHeights) 'heights of the other widgets')
 )
