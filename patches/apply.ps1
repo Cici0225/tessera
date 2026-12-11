@@ -1004,12 +1004,3 @@ Edit 'modules/settings/bars.rs' @(
     (Change $cardsAnchor $cardsTo 'look card')
     (Change $surfaceDoc $lookCard 'look card body')
 )
-
-# The release says what the build holds.
-$workflow = Join-Path (Split-Path (Split-Path (Split-Path $src -Parent) -Parent) -Parent) '.github/workflows/patched-menu.yml'
-$notesFrom = 'the pills of the bars and the Start menu take the accent color of Windows.'
-$notesTo = 'the pills of the bars take a pane of glass or, as the settings say, a color taken from the screen; the Start menu takes the accent color of Windows.'
-$text = [System.IO.File]::ReadAllText($workflow)
-if (([regex]::Matches($text, [regex]::Escape($notesFrom))).Count -ne 1) { throw 'workflow: expected one release note' }
-[System.IO.File]::WriteAllText($workflow, $text.Replace($notesFrom, $notesTo))
-'patched release notes'
