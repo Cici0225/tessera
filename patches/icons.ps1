@@ -323,30 +323,48 @@ fn own_key(shortcut: &Shortcut) -> String {
     }
 }
 
-/// The name of the file the icon chosen for the application called `name`
-/// is kept under, in the folder `icons` of the configuration.
-fn stored_name(name: &str, chosen: &std::path::Path) -> String {
-    let plain: String = name
-        .chars()
-        .map(|letter| {
-            if letter.is_ascii_alphanumeric() || matches!(letter, '-' | '_' | '.') {
-                letter.to_ascii_lowercase()
-            } else {
-                '_'
-            }
-        })
-        .take(40)
-        .collect();
+/// A short text that is another one for every other `key`, made of its
+/// letters alone.
+fn mark(key: &str) -> String {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in key.bytes() {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(0x100_0000_01b3);
+    }
+    format!("{hash:016x}")
+}
+
+/// The name of the file the icon chosen for the application known by `key`
+/// is kept under, in the folder `icons` of the configuration. It is made of
+/// the name of the file `key` names, with what a file name cannot hold
+/// left out; where nothing is left, as the letters are not English, or
+/// where `taken`, the files of the other applications, has it already,
+/// a mark made of `key` is added, so that no two applications keep their
+/// icon in one file, where the one chosen last would be shown for both.
+fn stored_name(key: &str, chosen: &std::path::Path, taken: &[String]) -> String {
+    let stem = std::path::Path::new(key)
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or(key);
+    let mut plain = String::new();
+    for letter in stem.chars() {
+        if letter.is_ascii_alphanumeric() {
+            plain.push(letter.to_ascii_lowercase());
+        } else if !plain.ends_with('_') {
+            plain.push('_');
+        }
+    }
+    let plain: String = plain.trim_matches('_').chars().take(40).collect();
+    let plain = if plain.is_empty() { "icon" } else { plain.as_str() };
     let end = match chosen.extension().and_then(|end| end.to_str()) {
         Some("png") => ".png",
         _ => ".ico",
     };
-    let plain = if plain.is_empty() {
-        "icon".to_owned()
-    } else {
-        plain
-    };
-    format!("{plain}{end}")
+    let mut name = format!("{plain}{end}");
+    if taken.iter().any(|taken| taken.eq_ignore_ascii_case(&name)) {
+        name = format!("{plain}-{}{end}", &mark(key)[..8]);
+    }
+    name
 }
 
 /// COM, initialized apartment-threaded on the thread that made this, for as
@@ -508,7 +526,14 @@ impl AppIconList {
         };
         let (sent, answers) = async_channel::bounded::<Option<Result<(), String>>>(1);
         let kind = format!("{} ({KINDS})", Language::of(cx).say("Icon"));
-        let (application, key) = (row.shortcut.name.clone(), row.key);
+        let key = row.key;
+        // The files the other applications keep their chosen icons under.
+        let taken: Vec<String> = Shell::config(cx)
+            .icons
+            .iter()
+            .filter(|(other, _)| **other != key)
+            .filter_map(|(_, kept)| kept.file_name().map(|name| name.to_string_lossy().to_owned()))
+            .collect();
         let failed = format!("{}: ", Language::of(cx).say("The icon could not be kept"));
         // The dialog has its own thread, so that the shell goes on being
         // drawn and answered while it is open. It keeps the file itself:
@@ -516,7 +541,7 @@ impl AppIconList {
         // settings, and with them this list, before anything is chosen.
         std::thread::spawn(move || {
             let kept = choose_file(&kind)
-                .map(|picked| keep(&picked, &stored_name(&application, &picked), &key));
+                .map(|picked| keep(&picked, &stored_name(&key, &picked, &taken), &key));
             let _ = sent.send_blocking(kept);
         });
         let this = cx.entity().downgrade();
