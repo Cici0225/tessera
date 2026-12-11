@@ -228,7 +228,7 @@ use windows::Win32::UI::Shell::{
     FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FOS_PATHMUSTEXIST, FileOpenDialog, IFileOpenDialog,
     SIGDN_FILESYSPATH,
 };
-use windows::core::PWSTR;
+use windows::core::PCWSTR;
 
 use crate::config::config_dir;
 use crate::config::edit::ConfigFile;
@@ -282,15 +282,17 @@ fn program(shortcut: &Shortcut) -> Option<String> {
     let is_program = target
         .extension()
         .is_some_and(|extension| extension.eq_ignore_ascii_case("exe"));
-    is_program.then(|| target.file_name()?.to_string_lossy().to_lowercase())
+    is_program
+        .then(|| target.file_name().map(|name| name.to_string_lossy().to_lowercase()))
+        .flatten()
 }
 
 /// What the `icons` table is to know each of `shortcuts` by, in their order.
 fn keys(shortcuts: &[Shortcut]) -> Vec<String> {
     let programs: Vec<Option<String>> = shortcuts.iter().map(program).collect();
     let mut opened = HashMap::new();
-    for name in { programs.iter() }.flatten() {
-        *opened.entry(name.as_str()).or_insert(0usize) += 1;
+    for name in programs.iter().flatten() {
+        *opened.entry(name.clone()).or_insert(0usize) += 1;
     }
     shortcuts
         .iter()
@@ -374,8 +376,8 @@ fn choose_file(kind: &str) -> Option<PathBuf> {
         let dialog: IFileOpenDialog =
             CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).ok()?;
         let kinds = [COMDLG_FILTERSPEC {
-            pszName: PWSTR(name.as_ptr().cast_mut()),
-            pszSpec: PWSTR(spec.as_ptr().cast_mut()),
+            pszName: PCWSTR(name.as_ptr()),
+            pszSpec: PCWSTR(spec.as_ptr()),
         }];
         dialog.SetFileTypes(&kinds).ok()?;
         dialog.SetFileTypeIndex(1).ok()?;
