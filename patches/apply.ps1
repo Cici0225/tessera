@@ -3,9 +3,9 @@
 #   2. the network widget draws the signal as the fan of Wi-Fi, with every
 #      arc whatever the signal is, as tall as the Bluetooth glyph beside it
 #      and with its foot as high;
-#   3. the pills of the bars take the accent color of Windows, under a pane
-#      of glass: frosted at its foot, clear at its head with the light
-#      climbing to the top edge, a bright line round it;
+#   3. the pills of the bars take no fill of their own, only a pane of
+#      glass: frosted at its foot, clear at its head with the light climbing
+#      to the top edge, a bright line round it, the bar showing through;
 #   4. a button of the dock draws nothing under its icon, and is dragged to
 #      another place, where the order of the buttons is kept;
 #   5. the Start button of the dock is a white disc.
@@ -79,7 +79,7 @@ Edit 'modules/network.rs' @(
     (Change 'use crate::ui::{icon, pill};' 'use crate::ui::{icon, pill, ICON_DROP};' 'network imports')
 )
 
-# 3. The accent color, and the pane of glass over the pills
+# 3. The accent color of the Start menu, and the pane of glass over the pills
 $onBarFrom = @'
             self.colors.on_surface.opacity(0.)
         } else {
@@ -89,15 +89,18 @@ $onBarFrom = @'
 $onBarTo = @'
             self.colors.on_surface.opacity(0.)
         } else if fill == self.colors.surface_container {
-            // The pills of the bars take the accent color of Windows.
+            // A pill of the bars takes the accent color of Windows, were it
+            // painted at all.
             self.accented().unwrap_or(fill)
         } else {
             fill
         }
     }
 
-    /// The fill of the pills of the bars: what `on_bar` gives them, the
-    /// colored wall behind the pane of glass that `ui::glass` lays over it.
+    /// The fill a pill of the bars would be painted with, were it painted:
+    /// what `on_bar` gives it, the accent color of Windows. The bars lay no
+    /// fill under the glass of `ui::glass`, so nothing uses this today.
+    #[allow(dead_code)]
     pub fn bar_fill(&self) -> Background {
         self.on_bar(self.colors.surface_container).into()
 '@
@@ -149,7 +152,7 @@ $popupFrom = @'
 '@
 $popupTo = @'
 /// The popup that is the Start menu, which takes the accent color of
-/// Windows as the pills of the bars do.
+/// Windows as its own.
 const START_MENU: &str = "launcher";
 
 /// The root view of a popup window: a themed panel around stacked widgets.
@@ -174,9 +177,11 @@ Edit 'popup.rs' @(
     (Change $popupPanelFrom $popupPanelTo 'start menu fill')
 )
 
-# Every pill that paints what `on_bar` gives it takes the pane of glass.
+# Every pill that paints what `on_bar` gives it gives that paint up: the pane
+# of glass is all there is behind the icons, and what lies behind the bar
+# shows through it.
 $plain = '.bg(theme.on_bar(theme.colors.surface_container))'
-$glazed = '.bg(theme.bar_fill())'
+$glazed = '.bg(theme.colors.on_surface.opacity(0.))'
 $glazed_any = $false
 foreach ($file in Get-ChildItem -LiteralPath $src -Recurse -Filter '*.rs') {
     $text = [System.IO.File]::ReadAllText($file.FullName)
@@ -185,26 +190,26 @@ foreach ($file in Get-ChildItem -LiteralPath $src -Recurse -Filter '*.rs') {
     "glazed $($file.Name)"
     $glazed_any = $true
 }
-if (-not $glazed_any) { throw 'no pill takes the pane of glass' }
+if (-not $glazed_any) { throw 'no pill gives up its paint' }
 
 # What a pill looks like once it takes the pane of glass as its first child.
 $pillGlazed = @'
         .rounded(theme.shape.full)
-        .bg(theme.bar_fill())
+        .bg(theme.colors.on_surface.opacity(0.))
         .text_size(theme.typography.label_size)
 '@
 $pillGlass = @'
         .relative()
         .rounded(theme.shape.full)
-        .bg(theme.bar_fill())
+        .bg(theme.colors.on_surface.opacity(0.))
         .child(glass(theme.shape.full))
         .text_size(theme.typography.label_size)
 '@
 $glazedFull = @'
-            .bg(theme.bar_fill())
+            .bg(theme.colors.on_surface.opacity(0.))
 '@
 $glazedFullGlass = @'
-            .bg(theme.bar_fill())
+            .bg(theme.colors.on_surface.opacity(0.))
             .relative()
             .child(glass(theme.shape.full))
 '@
@@ -216,14 +221,14 @@ $glassDoc = @'
 '@
 $glassTo = @'
 /// The pane of glass over a pill of the bars: the first child of a pill that
-/// is `relative`, rounded `corner` and filled with the color of the theme,
-/// lying under what the pill holds, with nothing solid between the two so
-/// that the icons and the labels stand on the glass itself. Its foot is
-/// frosted, a milky haze with a grain of a stripe a pixel wide that thins out
-/// as it climbs; its head is clear, with no milk on it and only the light
-/// that runs up to the top edge; and the line round it is brighter along the
-/// top, where the light falls. It is flat shapes and one stripe pattern:
-/// nothing is blurred, so it costs no more than the gradients it is made of.
+/// is `relative`, rounded `corner` and painted by nothing else, lying under
+/// what the pill holds, so that the icons and the labels stand on the glass
+/// itself and what lies behind the bar shows through. Its foot is frosted, a
+/// milky haze with a grain of a stripe a pixel wide that thins out as it
+/// climbs; its head is clear, with no milk on it and only the light that runs
+/// up to the top edge; and the line round it is brighter along the top, where
+/// the light falls. It is flat shapes and one stripe pattern: nothing is
+/// blurred, so it costs no more than the gradients it is made of.
 pub fn glass(corner: Pixels) -> Div {
     /// The inset every shape of the pane is given: an absolutely positioned
     /// shape without one takes the place a line of the pill's content would,
@@ -529,7 +534,7 @@ $dockRootFrom = @'
         let list = match self.layout {
 '@
 $dockRootTo = @'
-            .bg(theme.bar_fill())
+            .bg(theme.colors.on_surface.opacity(0.))
             .relative()
             .child(glass(theme.shape.large))
             .on_drag_move(cx.listener(
