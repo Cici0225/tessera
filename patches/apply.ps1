@@ -9,6 +9,8 @@
 #   4. a button of the dock draws nothing under its icon, and is dragged to
 #      another place, where the order of the buttons is kept;
 #   5. the Start button of the dock is a white disc.
+#   6. as the settings say, the pills of the bars are painted with a color
+#      taken from the screen instead of the pane of glass.
 param([string]$Root = '.')
 $ErrorActionPreference = 'Stop'
 $src = Join-Path $Root 'crates/tessera/src'
@@ -564,3 +566,450 @@ Edit 'modules/windows.rs' @(
     (Change $rearrangeAnchor $rearrange 'dock rearrange')
     (Change $dockRootFrom $dockRootTo 'dock root')
 )
+
+# 5. The pills of the bars are painted with the pane of glass, or with a
+#    color taken from the screen, as the settings say (Bars > Look of the bars).
+function EditTimes([string]$relative, [string]$from, [string]$to, [int]$times, [string]$name) {
+    $path = Join-Path $src $relative
+    $text = [System.IO.File]::ReadAllText($path)
+    $count = ([regex]::Matches($text, [regex]::Escape($from))).Count
+    if ($count -ne $times) { throw "${relative}: expected $times '$name', found $count" }
+    [System.IO.File]::WriteAllText($path, $text.Replace($from, $to))
+    "patched $relative ($name)"
+}
+
+# The configuration: what is painted behind the icons of the bars.
+$trayFrom = @'
+    pub tray: crate::tray_settings::TrayConfig,
+}
+'@
+$trayTo = @'
+    pub tray: crate::tray_settings::TrayConfig,
+    /// How the pills of the bars are painted behind what they hold: with a
+    /// pane of glass, or with the solid color `bar_color`.
+    #[serde(default)]
+    pub bar_look: crate::ui::BarLook,
+    /// The color the pills of the bars are painted with, as `#rrggbb`,
+    /// while `bar_look` is `color`.
+    pub bar_color: Option<String>,
+}
+'@
+$implConfig = @'
+impl Config {
+    /// Where the registries are that offer extensions to install.
+'@
+$implConfigTo = @'
+impl Config {
+    /// The color the pills of the bars are painted with, where they take
+    /// no pane of glass: `None` while they take one, or no color is set.
+    pub fn bar_paint(&self) -> Option<gpui::Hsla> {
+        (self.bar_look == crate::ui::BarLook::Color)
+            .then(|| self.bar_color.as_deref().and_then(crate::ui::color_of))
+            .flatten()
+    }
+
+    /// Where the registries are that offer extensions to install.
+'@
+Edit 'config.rs' @(
+    (Change $trayFrom $trayTo 'bar look keys')
+    (Change $implConfig $implConfigTo 'bar paint')
+)
+
+# The shell tells the bars what they are painted with each time it takes
+# over the configuration.
+$themeSet = @'
+        cx.set_global(Theme::from_config(&config));
+'@
+$themeSetTo = @'
+        cx.set_global(Theme::from_config(&config));
+        crate::ui::set_bar_paint(config.bar_paint());
+'@
+EditTimes 'shell.rs' $themeSet $themeSetTo 2 'bar paint kept'
+
+# The pane, the color of a text, and taking a color from the screen.
+$glassDocAnchor = @'
+/// How far below the middle of its line an icon is drawn, in parts of its
+'@
+$painters = @'
+use std::sync::atomic::{AtomicBool, Ordering};
+
+/// How the pills of the bars are painted behind what they hold.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum BarLook {
+    /// A pane of glass, frosted at its foot and clear at its head.
+    #[default]
+    Glass,
+    /// The solid color `bar_color` of the configuration.
+    Color,
+}
+
+/// The color the pills of the bars are painted with where they take no
+/// pane of glass, as the configuration last taken over says.
+static BAR_PAINT: std::sync::Mutex<Option<gpui::Hsla>> = std::sync::Mutex::new(None);
+
+/// Keeps `paint` as what the pills of the bars are painted with; `None`
+/// is the pane of glass.
+pub fn set_bar_paint(paint: Option<gpui::Hsla>) {
+    *BAR_PAINT
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = paint;
+}
+
+/// The color the pills of the bars are painted with, where it is not the
+/// pane of glass.
+fn solid() -> Option<gpui::Hsla> {
+    *BAR_PAINT
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// The color a text of the configuration names, `#rrggbb` or `#rrggbbaa`,
+/// drawn opaque; `None` where it names none.
+pub fn color_of(text: &str) -> Option<gpui::Hsla> {
+    let digits = text.strip_prefix('#')?;
+    let byte = |at: usize| {
+        digits
+            .get(at..at + 2)
+            .and_then(|pair| u8::from_str_radix(pair, 16).ok())
+    };
+    if !matches!(digits.len(), 6 | 8) {
+        return None;
+    }
+    let packed = (u32::from(byte(0)?) << 16) | (u32::from(byte(2)?) << 8) | u32::from(byte(4)?);
+    Some(gpui::rgb(packed).into())
+}
+
+/// What taking a color from the screen comes to, as it happens.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Taken {
+    /// The color under the pointer, as `#rrggbb`.
+    Under(String),
+    /// The color under the pointer, where it was clicked.
+    Color(String),
+    /// Nothing: Esc was pressed.
+    Nothing,
+}
+
+/// Whether a color is being taken from the screen, so that one is taken
+/// at a time.
+static TAKING: AtomicBool = AtomicBool::new(false);
+
+/// Tells `sent` the color under the pointer as the pointer moves over the
+/// screen, until the pointer is clicked, which takes that color, or Esc
+/// is pressed. The click that asked for this is still held when it
+/// begins, so it is not the one that takes a color. Nothing is told while
+/// another taking is going on.
+pub fn take_from_screen(sent: async_channel::Sender<Taken>) {
+    if TAKING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    watch(sent);
+    TAKING.store(false, Ordering::SeqCst);
+}
+
+fn watch(sent: async_channel::Sender<Taken>) {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        GetAsyncKeyState, VK_ESCAPE, VK_LBUTTON,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
+    let held = |key: u16| unsafe { GetAsyncKeyState(i32::from(key)) < 0 };
+    let under = || {
+        let mut point = windows::Win32::Foundation::POINT::default();
+        let placed = unsafe { GetCursorPos(&mut point) };
+        if !placed.is_ok() {
+            return None;
+        }
+        pixel(point.x, point.y)
+    };
+    // The click that asked for this is still held: it takes no color.
+    while held(VK_LBUTTON.0) {
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let mut last: Option<String> = None;
+    loop {
+        if held(VK_ESCAPE.0) {
+            let _ = sent.send_blocking(Taken::Nothing);
+            return;
+        }
+        if held(VK_LBUTTON.0) {
+            let taken = under().map_or(Taken::Nothing, Taken::Color);
+            let _ = sent.send_blocking(taken);
+            return;
+        }
+        if let Some(color) = under().filter(|color| Some(color) != last.as_ref()) {
+            let _ = sent.try_send(Taken::Under(color.clone()));
+            last = Some(color);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+}
+
+/// The color of the pixel of the screen at `x` and `y`, as `#rrggbb`;
+/// `None` where Windows does not give it.
+fn pixel(x: i32, y: i32) -> Option<String> {
+    // SAFETY: the device context of the screen is released before this
+    // returns, and nothing else is kept of it.
+    unsafe {
+        let screen = windows::Win32::Graphics::Gdi::GetDC(None);
+        let read = windows::Win32::Graphics::Gdi::GetPixel(screen, x, y);
+        let _ = windows::Win32::Graphics::Gdi::ReleaseDC(None, screen);
+        // Windows gives an invalid color where the pixel cannot be read.
+        (read.0 != 0xffff_ffff).then(|| {
+            format!(
+                "#{:02x}{:02x}{:02x}",
+                read.0 & 0xff,
+                (read.0 >> 8) & 0xff,
+                (read.0 >> 16) & 0xff
+            )
+        })
+    }
+}
+
+/// How far below the middle of its line an icon is drawn, in parts of its
+'@
+$glassHeadTo = @'
+pub fn glass(corner: Pixels) -> Div {
+    // Painted with a color instead of glass: the pane is that color,
+    // whole, lying in the shade the glass lies in.
+    if let Some(fill) = solid() {
+        return div()
+            .absolute()
+            .top(px(0.))
+            .left(px(0.))
+            .size_full()
+            .rounded(corner)
+            .shadow(vec![BoxShadow {
+                color: black().opacity(0.22),
+                offset: point(px(0.), px(2.)),
+                blur_radius: px(6.),
+                spread_radius: px(0.),
+            }])
+            .bg(fill);
+    }
+'@
+Edit 'ui.rs' @(
+    (Change 'pub fn glass(corner: Pixels) -> Div {' $glassHeadTo 'glass takes a color')
+    (Change $glassDocAnchor $painters 'bar painters')
+)
+
+# The settings: the card that chooses between the glass and a color.
+$variantFrom = @'
+    AskRemoveBar(Option<usize>),
+    RemoveBar(usize),
+'@
+$variantTo = @'
+    AskRemoveBar(Option<usize>),
+    RemoveBar(usize),
+    /// Whether the pills of the bars take a color instead of the glass.
+    BarLook(bool),
+    /// Takes the color under the pointer where it is clicked.
+    PickColor,
+    /// Stops taking a color.
+    StopColor,
+'@
+$fieldAnchor = @'
+    /// The bar whose removal is being asked about.
+    removing_bar: Option<usize>,
+'@
+$fieldTo = @'
+    /// The bar whose removal is being asked about.
+    removing_bar: Option<usize>,
+    /// The color under the pointer while one is being taken from the
+    /// screen, as `#rrggbb`; `None` while none is.
+    picking: Option<String>,
+'@
+$cardsAnchor = @'
+        let mut cards = vec![self.arranging(window, cx)];
+'@
+$cardsTo = @'
+        let mut cards = vec![self.arranging(window, cx), self.bar_look(config, window, cx)];
+'@
+$grab = @'
+            Control::Grab(_) => {}
+'@
+$grabTo = @'
+            Control::BarLook(solid) => self.change(cx, |file| {
+                file.set_key("bar_look", Answer::Text("color").value().filter(|_| solid));
+                true
+            }),
+            Control::PickColor => self.pick_color(cx),
+            Control::StopColor => {
+                self.picking = None;
+                cx.notify();
+            }
+            Control::Grab(_) => {}
+'@
+Edit 'modules/settings.rs' @(
+    (Change $variantFrom $variantTo 'look controls')
+    (Change $fieldAnchor $fieldTo 'picking field')
+    (Change '            removing_bar: None,' "            removing_bar: None,`n            picking: None," 'picking start')
+    (Change $grab $grabTo 'look acts')
+)
+
+$barsImports = @'
+use super::{Across, Control, Face, Holder, Menu, Settings, card, ground, held, line, note, wrap};
+'@
+$barsImportsTo = @'
+use super::{
+    CHIP_HEIGHT, Across, Control, Face, Holder, Menu, Settings, card, ground, held, line, note,
+    wrap,
+};
+use crate::shell::Shell;
+use crate::ui::{BarLook, Taken, color_of};
+'@
+$surfaceDoc = @'
+    /// A bar as it is laid out: its three slots side by side, the list of
+'@
+$lookCard = @'
+    /// The card that says how the pills of the bars are painted: with a
+    /// pane of glass, or with a color; the color is shown, and taken from
+    /// the screen.
+    fn bar_look(
+        &mut self,
+        config: &Config,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let theme = *cx.global::<Theme>();
+        let language = Language::of(cx);
+        let solid = config.bar_look == BarLook::Color;
+        let chip = |text: &'static str, selected: bool| Face::Chip {
+            text: language.say(text).into(),
+            selected,
+        };
+        let glass = self.control(Control::BarLook(false), chip("Glass", !solid), window, cx);
+        let color = self.control(Control::BarLook(true), chip("Solid color", solid), window, cx);
+        let mut section = card(&theme, language.say("Look of the bars"))
+            .child(wrap(&theme).child(glass).child(color));
+        if !solid {
+            return section.into_any_element();
+        }
+        // The color in force, or the one under the pointer while one is
+        // being taken.
+        let shown = self.picking.clone().or_else(|| config.bar_color.clone());
+        let swatch = |paint: Option<gpui::Hsla>| {
+            let swatch = div()
+                .flex_none()
+                .size(CHIP_HEIGHT)
+                .rounded(theme.shape.small)
+                .border_1()
+                .border_color(theme.colors.outline);
+            match paint {
+                Some(paint) => swatch.bg(paint),
+                None => swatch.bg(theme.colors.on_surface.opacity(0.12)),
+            }
+        };
+        let taking = self.picking.is_some();
+        let mut row = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(theme.spacing.small)
+            .child(swatch(shown.as_deref().and_then(color_of)));
+        if taking {
+            let stop = self.control(Control::StopColor, chip("Stop", false), window, cx);
+            row = row.child(stop);
+        } else {
+            let name = shown.unwrap_or_else(|| language.say("No color yet").to_owned());
+            let pick = self.control(
+                Control::PickColor,
+                chip("Take color from screen", false),
+                window,
+                cx,
+            );
+            row = row.child(gpui::SharedString::from(name)).child(pick);
+        }
+        let remark = if taking {
+            "Move the pointer over the screen and click to take the color there; Esc stops."
+        } else {
+            "The bars are painted with this color instead of the glass."
+        };
+        section
+            .child(wrap(&theme).child(row))
+            .child(note(&theme, language.say(remark)))
+            .into_any_element()
+    }
+
+    /// Takes a color from the screen: the color under the pointer is shown
+    /// while the pointer moves, and taken where it is clicked.
+    fn pick_color(&mut self, cx: &mut Context<Self>) {
+        if self.picking.is_some() {
+            return;
+        }
+        self.picking = Some(String::new());
+        cx.notify();
+        cx.spawn(async move |this: gpui::WeakEntity<Self>, cx: &mut gpui::AsyncApp| {
+            let (sent, arrived) = async_channel::bounded::<Taken>(4);
+            std::thread::spawn(move || crate::ui::take_from_screen(sent));
+            while let Ok(received) = arrived.recv().await {
+                let mut taken = Some(received);
+                let over = match this.update(cx, |this, cx| this.taken(taken.take(), cx)) {
+                    Ok(over) => over,
+                    Err(_) => {
+                        // The settings were closed while waiting: a color
+                        // that was taken is kept all the same.
+                        if let Some(Taken::Color(color)) = taken {
+                            let _ = cx.update(|cx: &mut gpui::App| {
+                                let kept = crate::config::edit::ConfigFile::change(|file| {
+                                    file.set_key("bar_color", Some(color.into()));
+                                    Ok(())
+                                });
+                                if kept.is_ok() {
+                                    Shell::config_changed(cx);
+                                }
+                            });
+                        }
+                        true
+                    }
+                };
+                if over {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
+    /// Keeps what taking a color came to; whether taking is over.
+    fn taken(&mut self, taken: Option<Taken>, cx: &mut Context<Self>) -> bool {
+        match taken {
+            Some(Taken::Under(color)) if self.picking.is_some() => {
+                self.picking = Some(color);
+                cx.notify();
+                false
+            }
+            Some(Taken::Color(color)) => {
+                // A taking that was stopped takes nothing.
+                if self.picking.take().is_some() {
+                    self.change(cx, |file| {
+                        file.set_key("bar_color", Some(color.into()));
+                        true
+                    });
+                }
+                true
+            }
+            _ => {
+                self.picking = None;
+                cx.notify();
+                true
+            }
+        }
+    }
+
+    /// A bar as it is laid out: its three slots side by side, the list of
+'@
+Edit 'modules/settings/bars.rs' @(
+    (Change $barsImports $barsImportsTo 'bars imports')
+    (Change $cardsAnchor $cardsTo 'look card')
+    (Change $surfaceDoc $lookCard 'look card body')
+)
+
+# The release says what the build holds.
+$workflow = Join-Path (Split-Path (Split-Path (Split-Path $src -Parent) -Parent) -Parent) '.github/workflows/patched-menu.yml'
+$notesFrom = 'the pills of the bars and the Start menu take the accent color of Windows.'
+$notesTo = 'the pills of the bars take a pane of glass or, as the settings say, a color taken from the screen; the Start menu takes the accent color of Windows.'
+$text = [System.IO.File]::ReadAllText($workflow)
+if (([regex]::Matches($text, [regex]::Escape($notesFrom))).Count -ne 1) { throw 'workflow: expected one release note' }
+[System.IO.File]::WriteAllText($workflow, $text.Replace($notesFrom, $notesTo))
+'patched release notes'
