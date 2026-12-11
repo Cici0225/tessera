@@ -36,7 +36,7 @@ jobs:
         run: |
           try { ./patches/patches/apply.ps1 -Root ./src }
           catch {
-            $text = ("patches/apply.ps1: " + $_.Exception.Message) -replace '%', '%25'
+            $text = ("patches/apply.ps1: " + $_.Exception.Message) -replace '%', '%25%'
             Write-Output "::error title=patches/apply.ps1::$text"
             exit 1
           }
@@ -45,8 +45,17 @@ jobs:
         run: |
           try { ./patches/patches/icons.ps1 -Root ./src }
           catch {
-            $text = ("patches/icons.ps1: " + $_.Exception.Message) -replace '%', '%25'
+            $text = ("patches/icons.ps1: " + $_.Exception.Message) -replace '%', '%25%'
             Write-Output "::error title=patches/icons.ps1::$text"
+            exit 1
+          }
+      - name: Turn a strip white over a maximized window
+        shell: pwsh
+        run: |
+          try { ./patches/patches/immersive.ps1 -Root ./src }
+          catch {
+            $text = ("patches/immersive.ps1: " + $_.Exception.Message) -replace '%', '%25%'
+            Write-Output "::error title=patches/immersive.ps1::$text"
             exit 1
           }
       - name: Build
@@ -63,7 +72,7 @@ jobs:
               if ($take -gt 0 -and $line.Trim()) { $kept.Add($line.Trim()); $take-- }
               if (($kept -join ' ').Length -gt 1500) { break }
             }
-            $text = ($kept -join ' | ') -replace '%', '%25'
+            $text = ($kept -join ' | ') -replace '%', '%25%'
             Write-Output "::error title=cargo build::$text"
             $lines | Select-Object -Last 80
             exit 1
