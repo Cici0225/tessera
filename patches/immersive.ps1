@@ -1,9 +1,10 @@
 # The eleventh part of the patches of Tessera v0.4.4, run after icons.ps1
 # on the tree it left: the background a strip draws while a maximized window
 # touches it, where the strip is told to turn solid then
-# (`solid_when = "maximized"`), is white, so that the strip lies in the
-# window under it as one with it instead of over the wallpaper. The pills
-# and their panes of glass are drawn over it as before.
+# (`solid_when = "maximized"`), is a dark glass that lets a share of the
+# picture under it through, so that the strip dims the edge of the display
+# instead of lying white over the wallpaper. The pills and their panes of
+# glass are drawn over it as before.
 param([string]$Root = '.')
 $ErrorActionPreference = 'Stop'
 $path = Join-Path $Root 'crates/tessera/src/surface.rs'
@@ -15,14 +16,16 @@ $from = @'
 '@
 $to = @'
         (strength > 0.001).then(|| {
-            // White in the measure a maximized window has the strip turn
-            // solid: the strip then lies in that window as one with it.
+            // Dark and half see-through in the measure a maximized window
+            // has the strip turn solid: the strip then dims what is under
+            // it instead of lying over it.
             let base = theme.colors.surface_container;
+            let dim = 0.45;
             gpui::Hsla {
                 h: base.h,
                 s: base.s * (1. - solid),
-                l: base.l + (1. - base.l) * solid,
-                a: strength,
+                l: base.l * (1. - solid),
+                a: strength + (dim - strength) * solid,
             }
         })
 '@
