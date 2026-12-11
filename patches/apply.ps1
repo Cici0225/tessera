@@ -708,6 +708,7 @@ pub fn take_from_screen(sent: async_channel::Sender<Taken>) {
     TAKING.store(false, Ordering::SeqCst);
 }
 
+#[allow(unsafe_code)]
 fn watch(sent: async_channel::Sender<Taken>) {
     use windows::Win32::UI::Input::KeyboardAndMouse::{
         GetAsyncKeyState, VK_ESCAPE, VK_LBUTTON,
@@ -747,6 +748,7 @@ fn watch(sent: async_channel::Sender<Taken>) {
 
 /// The color of the pixel of the screen at `x` and `y`, as `#rrggbb`;
 /// `None` where Windows does not give it.
+#[allow(unsafe_code)]
 fn pixel(x: i32, y: i32) -> Option<String> {
     // SAFETY: the device context of the screen is released before this
     // returns, and nothing else is kept of it.
@@ -933,7 +935,7 @@ $lookCard = @'
 
     /// Takes a color from the screen: the color under the pointer is shown
     /// while the pointer moves, and taken where it is clicked.
-    fn pick_color(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn pick_color(&mut self, cx: &mut Context<Self>) {
         if self.picking.is_some() {
             return;
         }
