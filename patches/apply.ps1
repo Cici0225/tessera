@@ -4,8 +4,8 @@
 #      arc whatever the signal is, as tall as the Bluetooth glyph beside it
 #      and with its foot as high;
 #   3. the pills of the bars take the accent color of Windows, under a pane
-#      of frosted glass: milky toward the top, shaded and with a soft shadow
-#      at its bottom, a bright line round its edge;
+#      of glass: frosted at its foot, clear at its head with the light
+#      climbing to the top edge, a bright line round it;
 #   4. a button of the dock draws nothing under its icon, and is dragged to
 #      another place, where the order of the buttons is kept;
 #   5. the Start button of the dock is a white disc.
@@ -79,7 +79,7 @@ Edit 'modules/network.rs' @(
     (Change 'use crate::ui::{icon, pill};' 'use crate::ui::{icon, pill, ICON_DROP};' 'network imports')
 )
 
-# 3. The accent color, and the frosted glass over the pills
+# 3. The accent color, and the pane of glass over the pills
 $onBarFrom = @'
             self.colors.on_surface.opacity(0.)
         } else {
@@ -97,8 +97,7 @@ $onBarTo = @'
     }
 
     /// The fill of the pills of the bars: what `on_bar` gives them, the
-    /// colored wall behind the pane of frosted glass that `ui::glass` lays
-    /// over it.
+    /// colored wall behind the pane of glass that `ui::glass` lays over it.
     pub fn bar_fill(&self) -> Background {
         self.on_bar(self.colors.surface_container).into()
 '@
@@ -216,15 +215,15 @@ $glassDoc = @'
 /// How far below the middle of its line an icon is drawn, in parts of its
 '@
 $glassTo = @'
-/// The pane of frosted glass over a pill of the bars: the first child of a
-/// pill that is `relative`, rounded `corner` and filled with the color of
-/// the theme, lying under what the pill holds. Ground glass is milky all
-/// over and holds little of the sheen of polished glass: the light at its
-/// top is soft, its bottom lies in a shade, a grain of a stripe a pixel
-/// wide covers it, and the line round its edge is dimmer than the edge of
-/// polished glass would be. It is flat shapes and one stripe pattern:
-/// nothing is blurred, so it costs no more than the gradient it takes the
-/// place of.
+/// The pane of glass over a pill of the bars: the first child of a pill that
+/// is `relative`, rounded `corner` and filled with the color of the theme,
+/// lying under what the pill holds, with nothing solid between the two so
+/// that the icons and the labels stand on the glass itself. Its foot is
+/// frosted, a milky haze with a grain of a stripe a pixel wide that thins out
+/// as it climbs; its head is clear, with no milk on it and only the light
+/// that runs up to the top edge; and the line round it is brighter along the
+/// top, where the light falls. It is flat shapes and one stripe pattern:
+/// nothing is blurred, so it costs no more than the gradients it is made of.
 pub fn glass(corner: Pixels) -> Div {
     /// The inset every shape of the pane is given: an absolutely positioned
     /// shape without one takes the place a line of the pill's content would,
@@ -254,16 +253,30 @@ pub fn glass(corner: Pixels) -> Div {
             blur_radius: px(6.),
             spread_radius: px(0.),
         }])
-        // The light falls from the top and a little from the left, softer
-        // than it falls on polished glass.
+        // The foot of the pane is frosted: a milky haze that thins out as it
+        // climbs, so the color behind it shows through more and more.
         .child(pane(
             corner,
             linear_gradient(
                 UP,
-                linear_color_stop(white().opacity(0.05), 0.2),
-                linear_color_stop(white().opacity(0.24), 1.),
+                linear_color_stop(white().opacity(0.16), 0.),
+                linear_color_stop(white().opacity(0.01), 0.55),
             ),
         ))
+        // The grain of the frost: a stripe a pixel wide every three, so faint
+        // that it reads as a haze and not as stripes.
+        .child(pane(corner, pattern_slash(white().opacity(0.05), 1., 3.)))
+        // The upper part is clear glass: no milk on it at all, only the light
+        // that climbs to the top edge.
+        .child(pane(
+            corner,
+            linear_gradient(
+                UP,
+                linear_color_stop(white().opacity(0.), 0.5),
+                linear_color_stop(white().opacity(0.3), 1.),
+            ),
+        ))
+        // A sheen of light from the left, as a pane turned in the hand takes it.
         .child(pane(
             corner,
             linear_gradient(
@@ -272,21 +285,16 @@ pub fn glass(corner: Pixels) -> Div {
                 linear_color_stop(white().opacity(0.), 1.),
             ),
         ))
-        // The body of the pane, milky all over.
-        .child(pane(corner, white().opacity(0.2).into()))
-        // The grain of ground glass: a stripe a pixel wide every three, so
-        // faint that it reads as a haze and not as stripes.
-        .child(pane(corner, pattern_slash(white().opacity(0.05), 1., 3.)))
         // The bottom of the pane lies in its own shade, which makes it thick.
         .child(pane(
             corner,
             linear_gradient(
                 UP,
-                linear_color_stop(black().opacity(0.1), 0.),
-                linear_color_stop(black().opacity(0.), 0.55),
+                linear_color_stop(black().opacity(0.14), 0.),
+                linear_color_stop(black().opacity(0.), 0.5),
             ),
         ))
-        // The line round the edge, dimmer than the edge of polished glass.
+        // The line round the edge, brighter along the top.
         .child(
             div()
                 .absolute()
@@ -295,7 +303,7 @@ pub fn glass(corner: Pixels) -> Div {
                 .size_full()
                 .rounded(corner)
                 .border_1()
-                .border_color(white().opacity(0.35)),
+                .border_color(white().opacity(0.4)),
         )
 }
 
