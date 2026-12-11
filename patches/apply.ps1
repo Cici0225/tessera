@@ -8,9 +8,10 @@
 #      to the top edge, a bright line round it, the bar showing through;
 #   4. a button of the dock draws nothing under its icon, and is dragged to
 #      another place, where the order of the buttons is kept;
-#   5. the Start button of the dock is a white disc.
+#   5. the Start button of the dock is a white disc;
 #   6. as the settings say, the pills of the bars are painted with a color
-#      taken from the screen instead of the pane of glass.
+#      taken from the screen instead of the pane of glass;
+#   7. a clock whose format shows seconds repaints every second.
 param([string]$Root = '.')
 $ErrorActionPreference = 'Stop'
 $src = Join-Path $Root 'crates/tessera/src'
@@ -1005,4 +1006,140 @@ Edit 'modules/settings/bars.rs' @(
     (Change $barsImports $barsImportsTo 'bars imports')
     (Change $cardsAnchor $cardsTo 'look card')
     (Change $surfaceDoc $lookCard 'look card body')
+)
+
+# 6. A clock whose format shows seconds repaints every second, rather than
+#    only when the minute changes.
+$clockDocFrom = @'
+//! A wall clock that repaints once per minute. Widget: `clock`.
+'@
+$clockDocTo = @'
+//! A wall clock that repaints once per minute, or once per second where its
+//! format shows seconds. Widget: `clock`.
+'@
+$clockStructFrom = @'
+/// Displays the local date and time to minute precision, in the `strftime`
+/// pattern the `format` option gives.
+'@
+$clockStructTo = @'
+/// Displays the local date and time, as precise as the `strftime` pattern
+/// the `format` option gives makes it.
+'@
+$clockNewFrom = @'
+impl Clock {
+    fn new(format: String, names: Vec<String>, cx: &mut Context<Self>) -> Self {
+        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+'@
+$clockNewTo = @'
+/// The minute of the day it is, `0` at midnight: the lines of the zones of a
+/// clock are written again when it changes, and not before, since Windows may
+/// read the registry for each of them.
+fn minute_of_day() -> u32 {
+    Local::now().time().num_seconds_from_midnight() / 60
+}
+
+impl Clock {
+    fn new(format: String, names: Vec<String>, cx: &mut Context<Self>) -> Self {
+        // Whether the clock has to repaint every second, rather than every
+        // minute, is settled once: its format does not change while it is
+        // shown.
+        let seconds = Self::shows_seconds(&format);
+        cx.spawn(async move |this: WeakEntity<Self>, cx: &mut AsyncApp| {
+'@
+$clockLoopFrom = @'
+            loop {
+                if !zones.is_empty() {
+                    let Ok(language) = this.read_with(cx, |_, cx| Language::of(cx)) else {
+                        break;
+                    };
+                    let lines = Self::write_lines(zones.clone(), language, cx).await;
+                    if this.update(cx, |this, _| this.lines = lines).is_err() {
+                        break;
+                    }
+                }
+                if this.update(cx, |_, cx| cx.notify()).is_err() {
+                    break;
+                }
+                cx.background_executor()
+                    .timer(Self::until_next_minute())
+                    .await;
+            }
+'@
+$clockLoopTo = @'
+            let mut written: Option<u32> = None;
+            loop {
+                // The lines of the zones are written once a minute, however
+                // often the clock itself is repainted.
+                let minute = minute_of_day();
+                if !zones.is_empty() && written != Some(minute) {
+                    let Ok(language) = this.read_with(cx, |_, cx| Language::of(cx)) else {
+                        break;
+                    };
+                    let lines = Self::write_lines(zones.clone(), language, cx).await;
+                    if this.update(cx, |this, _| this.lines = lines).is_err() {
+                        break;
+                    }
+                    written = Some(minute);
+                }
+                if this.update(cx, |_, cx| cx.notify()).is_err() {
+                    break;
+                }
+                cx.background_executor()
+                    .timer(Self::until_next_tick(seconds))
+                    .await;
+            }
+'@
+$clockMinuteFrom = @'
+    /// Time left until the displayed minute changes.
+    fn until_next_minute() -> Duration {
+        let now = Local::now();
+        let elapsed = u64::from(now.second()) * 1_000 + u64::from(now.timestamp_subsec_millis());
+        Duration::from_millis(60_000u64.saturating_sub(elapsed).max(50))
+    }
+'@
+$clockMinuteTo = @'
+    /// Time left until the displayed minute changes.
+    fn until_next_minute() -> Duration {
+        let now = Local::now();
+        let elapsed = u64::from(now.second()) * 1_000 + u64::from(now.timestamp_subsec_millis());
+        Duration::from_millis(60_000u64.saturating_sub(elapsed).max(50))
+    }
+
+    /// Time left until what the clock shows changes: the next second where
+    /// its format shows seconds, the next minute where it does not.
+    fn until_next_tick(seconds: bool) -> Duration {
+        if !seconds {
+            return Self::until_next_minute();
+        }
+        let now = Local::now();
+        let elapsed = u64::from(now.timestamp_subsec_millis());
+        Duration::from_millis(1_000u64.saturating_sub(elapsed).max(20))
+    }
+
+    /// Whether `format` shows seconds, so that the clock repaints that often.
+    fn shows_seconds(format: &str) -> bool {
+        StrftimeItems::new(format).any(|item| {
+            matches!(
+                item,
+                Item::Numeric(chrono::format::Numeric::Second, _)
+                    | Item::Numeric(chrono::format::Numeric::Timestamp, _)
+            )
+        })
+    }
+'@
+$clockTestFrom = @'
+        assert!(is_valid_format(TIP_DATE) && is_valid_format(ZONE_TIME));
+'@
+$clockTestTo = @'
+        assert!(is_valid_format(TIP_DATE) && is_valid_format(ZONE_TIME));
+        assert!(Clock::shows_seconds("%H:%M:%S") && Clock::shows_seconds("%s"));
+        assert!(!Clock::shows_seconds(DEFAULT_FORMAT));
+'@
+Edit 'modules/clock.rs' @(
+    (Change $clockDocFrom $clockDocTo 'clock doc')
+    (Change $clockStructFrom $clockStructTo 'clock struct doc')
+    (Change $clockNewFrom $clockNewTo 'clock tick')
+    (Change $clockLoopFrom $clockLoopTo 'clock loop')
+    (Change $clockMinuteFrom $clockMinuteTo 'clock tick length')
+    (Change $clockTestFrom $clockTestTo 'clock test')
 )
