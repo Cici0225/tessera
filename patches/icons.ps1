@@ -532,7 +532,7 @@ impl AppIconList {
             .icons
             .iter()
             .filter(|(other, _)| **other != key)
-            .filter_map(|(_, kept)| kept.file_name().map(|name| name.to_string_lossy().to_owned()))
+            .filter_map(|(_, kept)| kept.file_name().map(|name| name.to_string_lossy().into_owned()))
             .collect();
         let failed = format!("{}: ", Language::of(cx).say("The icon could not be kept"));
         // The dialog has its own thread, so that the shell goes on being
