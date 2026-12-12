@@ -1,10 +1,12 @@
-# Builds Tessera v0.4.4 with the fixes kept in patches/apply.ps1 and
-# patches/icons.ps1: the Start menu's app menu keeps the pointer from the
-# tiles drawn under it, the Wi-Fi icon of the bars is as tall as the icons
-# beside it, the pills of the bars take a pane of glass or, as the settings
-# say, a color taken from the screen, the Start menu takes the accent color
-# of Windows, and the settings let an icon be chosen for each application of
-# the Start menu.
+# Builds Tessera v0.4.4 with the fixes kept in patches/apply.ps1,
+# patches/icons.ps1, patches/immersive.ps1 and patches/trayfix.ps1: the Start
+# menu's app menu keeps the pointer from the tiles drawn under it, the Wi-Fi
+# icon of the bars is as tall as the icons beside it, the pills of the bars
+# take a pane of glass or, as the settings say, a color taken from the screen,
+# the Start menu takes the accent color of Windows, the settings let an icon be
+# chosen for each application, a strip is dimmed over a maximized window, the
+# icons applications hide are kept and the image of a program stands for the
+# programs it starts.
 name: patched-menu
 
 on:
@@ -41,7 +43,7 @@ jobs:
             exit 1
           }
       - name: Apply the icons of the applications
-        shell: pwsh
+        shell: pwwsh
         run: |
           try { ./patches/patches/icons.ps1 -Root ./src }
           catch {
@@ -56,6 +58,15 @@ jobs:
           catch {
             $text = ("patches/immersive.ps1: " + $_.Exception.Message) -replace '%', '%25'
             Write-Output "::error title=patches/immersive.ps1::$text"
+            exit 1
+          }
+      - name: Keep the icons applications hide
+        shell: pwsh
+        run: |
+          try { ./patches/patches/trayfix.ps1 -Root ./src }
+          catch {
+            $text = ("patches/trayfix.ps1: " + $_.Exception.Message) -replace '%', '%25'
+            Write-Output "::error title=patches/trayfix.ps1::$text"
             exit 1
           }
       - name: Build
@@ -88,4 +99,4 @@ jobs:
             --repo "${{ github.repository }}" `
             --target "${{ github.sha }}" `
             --title "Tessera v0.4.4 patched" `
-            --notes "Tessera v0.4.4 built from the v0.4.4 tag with patches/apply.ps1 and patches/icons.ps1 applied: the app menu of the Start menu keeps clicks from the tiles under it; the Wi-Fi icon of the bars is drawn at full size; the pills of the bars take a pane of glass or, as the settings say, a color taken from the screen; the Start menu takes the accent color of Windows; the settings let an icon be chosen for each application of the Start menu."
+            --notes "Tessera v0.4.4 built from the v0.4.4 tag with the patches applied: the app menu of the Start menu keeps clicks from the tiles under it; the Wi-Fi icon of the bars is drawn at full size; the pills of the bars take a pane of glass or, as the settings say, a color taken from the screen; the Start menu takes the accent color of Windows; the settings let an icon be chosen for each application; a strip is dimmed over a maximized window; the icons applications hide are kept, and the image of a program stands for the programs it starts."
