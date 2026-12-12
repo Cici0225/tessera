@@ -43,7 +43,7 @@ jobs:
             exit 1
           }
       - name: Apply the icons of the applications
-        shell: pwwsh
+        shell: pwsh
         run: |
           try { ./patches/patches/icons.ps1 -Root ./src }
           catch {
